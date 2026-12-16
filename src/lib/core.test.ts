@@ -56,17 +56,53 @@ describe('ep1 구간', () => {
 describe('프롬프트', () => {
   it('구간·시간·프레임·요청 문안을 포함한다', () => {
     const p = buildPrompt(req(), ep1.segments[5], ep1);
-    expect(p).toContain('p6');
-    expect(p).toContain('00:23.475');
-    expect(p).toContain('프레임 563 @24fps');
-    expect(p).toContain('프레임 523~622');
-    expect(p).toContain('카테고리: 동작');
+    expect(p).toContain('### [p6]');
+    expect(p).toContain('00:23.475 (f563) [동작]');
+    expect(p).toContain('(f523~622)');
     expect(p).toContain('미끄러지듯');
   });
   it('일괄 프롬프트는 시간순으로 정렬한다', () => {
     const p = buildBatchPrompt([req({ id: 'b', time: 40, frame: 960 }), req({ id: 'a', time: 2, frame: 48, segmentId: 'p1' })], ep1.segments, ep1);
-    expect(p.indexOf('### 1/2')).toBeLessThan(p.indexOf('### 2/2'));
+    expect(p.indexOf('### [p1]')).toBeLessThan(p.indexOf('### [p6]'));
     expect(p.indexOf('00:02.000')).toBeLessThan(p.indexOf('00:40.000'));
+  });
+  describe('일괄 프롬프트 정돈', () => {
+    const five = [
+      req({ id: '1', time: 23.475, frame: 563, segmentId: 'p6', text: '다리 미끄러짐' }),
+      req({ id: '2', time: 1.294, frame: 31, segmentId: 'p1', category: '구도', text: '구도 수정' }),
+      req({ id: '3', time: 4, frame: 96, segmentId: 'p1', text: '표정 수정' }),
+      req({ id: '4', time: 24, frame: 576, segmentId: 'p6', category: '색감', text: '색 수정' }),
+      req({ id: '5', time: 60, frame: 1440, segmentId: null, text: '미지정' }),
+    ];
+    const p = buildBatchPrompt(five, ep1.segments, ep1);
+    it('공통 정보·출력 지시는 한 번만 나온다', () => {
+      expect(p.split('[릴스 일괄 수정 요청]')).toHaveLength(2);
+      expect(p).toContain('총 5건');
+      for (const s of ['- 제작 스타일:', '- 공통 지시:', '출력: 수정 구간별']) expect(p.split(s)).toHaveLength(2);
+      for (const s of ['## 대상', '## 수정 요청', '## 작업 지시']) expect(p).not.toContain(s);
+    });
+    it('구간별로 묶고 타임라인 순, 미지정은 맨 뒤', () => {
+      expect(p.match(/^### /gm)).toHaveLength(3);
+      const i1 = p.indexOf('### [p1]'), i6 = p.indexOf('### [p6]'), iN = p.indexOf('### [구간 미지정]');
+      expect(i1).toBeGreaterThan(-1);
+      expect(i1).toBeLessThan(i6);
+      expect(i6).toBeLessThan(iN);
+      expect(p).toContain('### [p1] 00:00.000~00:05.095 (f0~121)');
+      expect(p.indexOf('- 00:01.294 (f31) [구도] 구도 수정')).toBeLessThan(p.indexOf('- 00:04.000 (f96) [동작] 표정 수정'));
+      expect(p.indexOf('(f31)')).toBeLessThan(i6);
+      expect(p.indexOf('(f563)')).toBeGreaterThan(i6);
+      expect(p.indexOf('(f1440)')).toBeGreaterThan(iN);
+    });
+    it('입력 순서와 무관하게 정렬한다', () => {
+      expect(buildBatchPrompt([...five].reverse(), ep1.segments, ep1)).toBe(p);
+    });
+    it('동일 요청 중복은 제거한다', () => {
+      const dup = buildBatchPrompt([...five, req({ id: 'dup', time: 23.475, frame: 563, segmentId: 'p6', text: '다리 미끄러짐 ' })], ep1.segments, ep1);
+      expect(dup).toBe(p);
+    });
+    it('빈 목록은 빈 문자열', () => {
+      expect(buildBatchPrompt([], ep1.segments, ep1)).toBe('');
+    });
   });
 });
 

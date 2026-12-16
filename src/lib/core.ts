@@ -75,42 +75,77 @@ export function segmentFrames(seg: Segment, fps: number, nativeFps = 24): [numbe
 
 type EpMeta = Pick<Episode, 'title' | 'style' | 'fps'>;
 
+const COMMON_RULE = '요청 구간만 보정(앞뒤 연속성·캐릭터 외형·배경·화면비 9:16 유지), 같은 구간 요청은 한 번에 처리';
+const OUTPUT_RULE = '수정 구간별 영문/네거티브 프롬프트, 변경 이유 1줄, 경계 프레임 점검 결과';
+
+function segLabel(seg: Segment, fps: number, nativeFps: number): string {
+  const [fs, fe] = segmentFrames(seg, fps, nativeFps);
+  return `${formatTime(seg.start)}~${formatTime(seg.end)} (f${fs}~${fe})`;
+}
+
+/** 요청 한 줄: `- 00:01.294 (f31) [동작] 내용`. 여러 줄 본문은 들여쓰기로 이어 붙인다. */
+function requestLine(r: RevisionRequest): string {
+  const body = r.text.trim().replace(/\r?\n/g, '\n  ');
+  return `- ${formatTime(r.time)} (f${r.frame}) [${r.category}] ${body}`;
+}
+
 export function buildPrompt(req: RevisionRequest, seg: Segment | null, ep: EpMeta | null): string {
-  const lines: string[] = [];
-  lines.push(`[릴스 수정 요청] ${req.videoTitle}`);
+  const lines: string[] = [`[릴스 수정 요청] ${req.videoTitle}`];
+  if (ep?.style) lines.push(`- 제작 스타일: ${ep.style}`);
+  lines.push(`- 공통 지시: ${COMMON_RULE}`);
   lines.push('');
-  lines.push('## 대상');
   if (seg) {
-    const [fs, fe] = segmentFrames(seg, req.fps, ep?.fps ?? req.fps);
-    lines.push(`- 구간: ${seg.id} (${formatTime(seg.start)} ~ ${formatTime(seg.end)}, 프레임 ${fs}~${fe} @${req.fps}fps)`);
-    lines.push(`- 구간 원래 장면: ${seg.scene}`);
+    const nativeFps = ep?.fps ?? req.fps;
+    lines.push(`### [${seg.id}] ${segLabel(seg, req.fps, nativeFps)} · 원래 장면: ${seg.scene}`);
     if (seg.note) lines.push(`- 기존 검수 메모: ${seg.note}`);
   } else {
-    lines.push('- 구간: 지정 없음 (전체 영상 기준)');
+    lines.push('### [구간 미지정] 전체 영상 기준');
   }
-  lines.push(`- 지정 시점: ${formatTime(req.time)} · 프레임 ${req.frame} @${req.fps}fps`);
-  if (ep?.style) lines.push(`- 제작 스타일: ${ep.style}`);
+  lines.push(requestLine(req));
   lines.push('');
-  lines.push('## 수정 요청');
-  lines.push(`- 카테고리: ${req.category}`);
-  lines.push(`- 내용: ${req.text.trim()}`);
-  lines.push('');
-  lines.push('## 작업 지시');
-  lines.push(seg
-    ? `1. ${seg.id} 구간만 재생성·보정하고, 앞뒤 구간과 캐릭터 외형·배경·조명·카메라 구도의 연속성을 유지하세요.`
-    : '1. 지정 시점 주변만 보정하고, 나머지 장면의 연속성을 유지하세요.');
-  lines.push('2. 수정 요청 외 요소(캐릭터 디자인, 의상, 소품, 화면비 9:16, 길이)는 바꾸지 마세요.');
-  lines.push('3. 재생성에 쓸 영상 프롬프트(영문)와 네거티브 프롬프트를 먼저 제시하고, 변경 이유를 한 줄로 덧붙이세요.');
-  lines.push('4. 교체 후 경계 프레임(구간 시작·끝)에서 튀는 부분이 없는지 점검 항목을 함께 적어 주세요.');
+  lines.push(`출력: ${OUTPUT_RULE}`);
   return lines.join('\n');
 }
 
 export function buildBatchPrompt(reqs: RevisionRequest[], segments: Segment[], ep: EpMeta | null): string {
   if (reqs.length === 0) return '';
-  const sorted = [...reqs].sort((a, b) => a.time - b.time);
-  const head = `[릴스 일괄 수정 요청] ${sorted[0].videoTitle} · 총 ${sorted.length}건\n각 요청은 독립적으로 처리하되, 같은 구간의 요청은 한 번에 재생성하세요.\n`;
-  const body = sorted.map((r, i) => `\n---\n### ${i + 1}/${sorted.length}\n` + buildPrompt(r, segments.find((s) => s.id === r.segmentId) ?? null, ep));
-  return head + body.join('');
+  // 같은 시점·카테고리·내용의 중복 요청은 한 번만 남긴다.
+  const seen = new Set<string>();
+  const uniq = reqs.filter((r) => {
+    const key = `${r.segmentId ?? ''}|${r.frame}|${r.category}|${r.text.trim()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const sorted = [...uniq].sort((a, b) => a.time - b.time || a.frame - b.frame);
+
+  // 구간(타임라인 순)별 그룹화. 구간 미지정/알 수 없는 구간은 맨 뒤.
+  const order = new Map(segments.map((s, i) => [s.id, i]));
+  const groups = new Map<string, RevisionRequest[]>();
+  for (const r of sorted) {
+    const key = r.segmentId && order.has(r.segmentId) ? r.segmentId : '';
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const keys = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : order.get(a)! - order.get(b)!));
+
+  const lines: string[] = [`[릴스 일괄 수정 요청] ${sorted[0].videoTitle} · 총 ${sorted.length}건`];
+  if (ep?.style) lines.push(`- 제작 스타일: ${ep.style}`);
+  lines.push(`- 공통 지시: ${COMMON_RULE}`);
+  for (const key of keys) {
+    const list = groups.get(key)!;
+    lines.push('');
+    const seg = key ? segments.find((s) => s.id === key)! : null;
+    if (seg) {
+      lines.push(`### [${seg.id}] ${segLabel(seg, list[0].fps, ep?.fps ?? list[0].fps)} · 원래 장면: ${seg.scene}`);
+      if (seg.note) lines.push(`- 기존 검수 메모: ${seg.note}`);
+    } else {
+      lines.push('### [구간 미지정] 전체 영상 기준');
+    }
+    for (const r of list) lines.push(requestLine(r));
+  }
+  lines.push('');
+  lines.push(`출력: ${OUTPUT_RULE}`);
+  return lines.join('\n');
 }
 
 export interface ExportFile {
