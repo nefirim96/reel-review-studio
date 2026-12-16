@@ -361,7 +361,7 @@ export default function App() {
 
         <div className="nle-actions">
           <span className="nle-stat">클립 {EPISODES.length} · 마커 {requests.length}</span>
-          <button type="button" className="nle-btn" onClick={copyAll}>전체 복사</button>
+          <button type="button" className="nle-btn" onClick={copyAll}>전체 프롬프트 복사</button>
           <button type="button" className="nle-btn" onClick={exportJson}>내보내기</button>
           <button type="button" className="nle-btn" onClick={() => importRef.current?.click()}>불러오기</button>
           <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void importJson(e.target.files?.[0]); e.target.value = ''; }} />
@@ -583,6 +583,14 @@ export default function App() {
                 aria-label="수정 목록 검색"
               />
             )}
+          </div>
+
+          <div className="nle-inspector-actions">
+            <button type="button" className="nle-btn primary sm" onClick={copyAll}>
+              전체 프롬프트 복사 ({visible.length})
+            </button>
+            <button type="button" className="nle-btn sm" onClick={exportJson}>JSON</button>
+            <button type="button" className="nle-btn sm" onClick={() => importRef.current?.click()}>불러오기</button>
           </div>
 
           {visible.length > 0 && (

@@ -480,6 +480,16 @@ textarea { resize: vertical; line-height: 1.45; }
 }
 
 .nle-subbar { border-top: 0; }
+.nle-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #14161b;
+  flex-shrink: 0;
+}
+.nle-inspector-actions .primary { flex: 1 1 auto; }
 .nle-inline-search {
   width: 140px !important;
   padding: 2px 6px !important;
