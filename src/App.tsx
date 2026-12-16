@@ -129,7 +129,6 @@ export default function App() {
     let raf = 0;
     const onTime = () => setTime(v.currentTime);
     if (v.requestVideoFrameCallback) {
-      // 재생 중에는 실제 표시 프레임 시각, 정지 중에는 이동 목표 시각(currentTime)을 쓴다.
       const loop = (_: number, meta: { mediaTime: number }) => {
         setTime(v.paused ? v.currentTime : meta.mediaTime);
         id = v.requestVideoFrameCallback!(loop);
@@ -322,56 +321,75 @@ export default function App() {
 
   const segRange = segment && ep ? segmentFrames(segment, fps, ep.fps) : null;
   const timelineMax = ep ? ep.duration : duration || 1;
+  const rulerStep = timelineMax > 45 ? 10 : timelineMax > 20 ? 5 : 2;
+  const rulerTicks = useMemo(() => {
+    const ticks: number[] = [];
+    for (let s = 0; s <= Math.floor(timelineMax); s += rulerStep) ticks.push(s);
+    return ticks;
+  }, [timelineMax, rulerStep]);
+
+  const handleRulerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    videoRef.current?.pause();
+    seekTime(ratio * timelineMax);
+  };
 
   return (
     <div
-      className={`app${dragging ? ' dragging' : ''}`}
+      className={`nle-app${dragging ? ' dragging' : ''}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={(e) => { e.preventDefault(); setDragging(false); loadFile(e.dataTransfer.files[0]); }}
     >
-      <header className="studio-bar">
-        <div className="brand">
-          <span className="brand-dot" aria-hidden="true" />
-          <div className="brand-copy">
-            <h1>Reel Review Studio</h1>
-            <span className="brand-sub">FRAME-ACCURATE QC WORKSPACE</span>
-          </div>
-          <span className="active-pill" title={source.title}>
-            {source.kind === 'episode' ? source.key : 'LOCAL'} · {source.title}
+      {/* 상단 메뉴 툴바 */}
+      <header className="nle-topbar">
+        <div className="nle-brand">
+          <button
+            type="button"
+            className={`nle-btn${binOpen ? ' on' : ''}`}
+            onClick={() => setBinOpen((v) => !v)}
+            title="미디어 브라우저 열기/닫기"
+          >
+            미디어
+          </button>
+          <h1>Reel Review Studio</h1>
+          <span className="nle-proj-name" title={source.title}>
+            {source.kind === 'episode' ? source.key : 'LOCAL'} / {source.title}
           </span>
         </div>
 
-        <div className="bar-actions">
-          <div className="studio-stats" aria-label="스튜디오 요약">
-            <span>에피소드 <b>{EPISODES.length}</b></span>
-            <span>누적 요청 <b>{requests.length}</b></span>
-          </div>
-          <button type="button" className={binOpen ? 'on' : ''} onClick={() => setBinOpen((v) => !v)}>
-            미디어 빈 {binOpen ? '접기' : '열기'}
-          </button>
-          <button type="button" className="primary" onClick={() => fileRef.current?.click()}>로컬 영상 열기</button>
+        <div className="nle-actions">
+          <span className="nle-stat">클립 {EPISODES.length} · 마커 {requests.length}</span>
+          <button type="button" className="nle-btn" onClick={copyAll}>전체 복사</button>
+          <button type="button" className="nle-btn" onClick={exportJson}>내보내기</button>
+          <button type="button" className="nle-btn" onClick={() => importRef.current?.click()}>불러오기</button>
+          <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void importJson(e.target.files?.[0]); e.target.value = ''; }} />
+          <button type="button" className="nle-btn primary" onClick={() => fileRef.current?.click()}>영상 가져오기</button>
           <input ref={fileRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden onChange={(e) => { loadFile(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
       </header>
 
-      <main className={`workspace${binOpen ? '' : ' bin-collapsed'}`}>
+      {/* 상단 3분할 편집 작업 영역 */}
+      <div className={`nle-main${binOpen ? '' : ' bin-closed'}`}>
+        {/* 좌측: 미디어 브라우저 */}
         {binOpen && (
-          <aside className="media-bin" aria-label="미디어 빈">
-            <div className="pane-head">
-              <h2>미디어 빈</h2>
-              <span className="count">{EPISODES.length}</span>
+          <aside className="nle-pane nle-browser" aria-label="미디어 브라우저">
+            <div className="nle-pane-head">
+              <span>미디어 브라우저</span>
+              <span className="nle-num">{EPISODES.length}</span>
             </div>
-            <input
-              type="search"
-              className="bin-search"
-              value={epQuery}
-              onChange={(e) => setEpQuery(e.target.value)}
-              placeholder="에피소드·스타일 검색"
-              aria-label="에피소드 검색"
-            />
+            <div className="nle-browser-search">
+              <input
+                type="search"
+                value={epQuery}
+                onChange={(e) => setEpQuery(e.target.value)}
+                placeholder="클립 검색..."
+                aria-label="에피소드 검색"
+              />
+            </div>
 
-            <div className="bin-list">
+            <div className="nle-clip-list">
               {filteredEpisodes.map((item) => {
                 const active = source.kind === 'episode' && source.key === item.id;
                 const reqCount = countByVideo.get(item.id) ?? 0;
@@ -379,48 +397,47 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
-                    className={`bin-card${active ? ' active' : ''}`}
+                    className={`nle-clip-row${active ? ' active' : ''}`}
                     onClick={() => selectEpisode(item.id)}
                   >
-                    <div className="bin-card-top">
-                      <span className="bin-id">{item.id}</span>
-                      {reqCount > 0 && <span className="bin-badge">{reqCount}건</span>}
+                    <div className="nle-clip-head">
+                      <span className="nle-clip-id">{item.id}</span>
+                      <span className="nle-clip-meta">{item.fps}p · {formatTime(item.duration)}</span>
                     </div>
-                    <strong className="bin-title">{item.title}</strong>
-                    <div className="bin-meta">
-                      <span>{item.fps}fps</span>
-                      <span>{formatTime(item.duration)}</span>
+                    <div className="nle-clip-title">{item.title}</div>
+                    <div className="nle-clip-foot">
                       <span>{item.segments.length}컷</span>
+                      {reqCount > 0 && <span className="nle-marker-cnt">M {reqCount}</span>}
                     </div>
                   </button>
                 );
               })}
               {filteredEpisodes.length === 0 && (
-                <p className="muted empty">검색과 일치하는 에피소드가 없습니다.</p>
+                <p className="nle-empty">일치하는 클립이 없습니다.</p>
               )}
             </div>
 
             {source.kind === 'local' && (
-              <div className="bin-section">
-                <div className="bin-sec-title">현재 로컬 파일</div>
-                <div className="bin-card active">
-                  <div className="bin-card-top">
-                    <span className="bin-id">LOCAL</span>
-                    <span className="bin-badge">{visible.length}건</span>
+              <div className="nle-browser-group">
+                <div className="nle-subhead">현재 로컬 클립</div>
+                <div className="nle-clip-row active">
+                  <div className="nle-clip-head">
+                    <span className="nle-clip-id">LOCAL</span>
+                    {visible.length > 0 && <span className="nle-marker-cnt">M {visible.length}</span>}
                   </div>
-                  <strong className="bin-title">{source.title}</strong>
+                  <div className="nle-clip-title">{source.title}</div>
                 </div>
               </div>
             )}
 
             {savedLocalArchives.length > 0 && (
-              <div className="bin-section">
-                <div className="bin-sec-title">저장된 로컬 리뷰 이력</div>
-                <ul className="bin-archive">
+              <div className="nle-browser-group">
+                <div className="nle-subhead">로컬 기록 ({savedLocalArchives.length})</div>
+                <ul className="nle-archive-list">
                   {savedLocalArchives.map((a) => (
                     <li key={a.key}>
-                      <span className="bin-archive-name" title={a.title}>{a.title}</span>
-                      <span className="count">{a.count}</span>
+                      <span title={a.title}>{a.title}</span>
+                      <span className="nle-num">{a.count}</span>
                     </li>
                   ))}
                 </ul>
@@ -429,27 +446,29 @@ export default function App() {
           </aside>
         )}
 
-        <section className="stage" aria-label="프리뷰 모니터">
-          <div className="pane-head">
+        {/* 중앙: 뷰어 모니터 */}
+        <section className="nle-pane nle-viewer" aria-label="뷰어 모니터">
+          <div className="nle-pane-head">
             <div className="row">
-              <h2>프로그램 모니터</h2>
-              <span className="seg-badge" data-empty={!segment}>{segment ? segment.id : '구간 없음'}</span>
+              <span>뷰어</span>
+              <span className="nle-cut-tag" data-empty={!segment}>{segment ? segment.id : '--'}</span>
+              {segRange && <span className="nle-muted">{segRange[0]}~{segRange[1]}f</span>}
             </div>
             <div className="row">
               <button
                 type="button"
-                className={`small${safeArea ? ' on' : ''}`}
+                className={`nle-btn sm${safeArea ? ' on' : ''}`}
                 onClick={() => setSafeArea((v) => !v)}
-                title="인스타 릴스 상·하단 UI 가림 안전 여백 표시"
+                title="9:16 릴스 UI 안전 여백 가이드"
               >
-                안전 여백
+                안전 영역
               </button>
-              <div className="rate-group" role="group" aria-label="재생 속도">
+              <div className="nle-seg-ctrl" role="group" aria-label="재생 속도">
                 {PLAYBACK_RATES.map((rate) => (
                   <button
                     key={rate}
                     type="button"
-                    className={`small${playbackRate === rate ? ' on' : ''}`}
+                    className={playbackRate === rate ? 'on' : ''}
                     onClick={() => setPlaybackRate(rate)}
                   >
                     {rate}x
@@ -459,181 +478,257 @@ export default function App() {
             </div>
           </div>
 
-          <div className="video-wrap">
-            <video
-              key={source.src}
-              ref={videoRef}
-              src={source.src}
-              playsInline
-              preload="auto"
-              crossOrigin={source.kind === 'episode' ? 'anonymous' : undefined}
-              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onError={() => setVideoError('영상을 재생할 수 없습니다. 브라우저가 지원하는 코덱(H.264 MP4 등)인지 확인해 주세요.')}
-              onClick={togglePlay}
-            />
-            {safeArea && (
-              <div className="safe-overlay" aria-hidden="true">
-                <div className="safe-top">릴스 상단 여백</div>
-                <div className="safe-box" />
-                <div className="safe-right">우측 버튼</div>
-                <div className="safe-bottom">캡션·오디오 바 영역</div>
-              </div>
-            )}
-            {videoError && <div className="video-error">{videoError}</div>}
-            <div className="drop-hint">여기에 영상을 놓으면 바로 검수합니다</div>
+          <div className="nle-canvas">
+            <div className="nle-monitor-frame">
+              <video
+                key={source.src}
+                ref={videoRef}
+                src={source.src}
+                playsInline
+                preload="auto"
+                crossOrigin={source.kind === 'episode' ? 'anonymous' : undefined}
+                onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onError={() => setVideoError('영상을 재생할 수 없습니다. H.264 MP4 등 지원 코덱인지 확인해 주세요.')}
+                onClick={togglePlay}
+              />
+              {safeArea && (
+                <div className="nle-safe-overlay" aria-hidden="true">
+                  <div className="safe-top">상단</div>
+                  <div className="safe-mid">
+                    <div className="safe-right">UI</div>
+                  </div>
+                  <div className="safe-bottom">캡션 · 오디오</div>
+                </div>
+              )}
+              {videoError && <div className="nle-video-err">{videoError}</div>}
+              <div className="nle-drop-overlay">영상 파일을 놓아 불러오기</div>
+            </div>
           </div>
 
-          <div className="readout" aria-live="polite">
-            <span className="tc">{formatTimecode(time, fps)}</span>
-            <span className="muted">{formatTime(time)}</span>
-            <span>프레임 <b data-testid="frame">{frame}</b> / {totalFrames - 1}</span>
-            {segRange && <span className="muted">구간 {segRange[0]}~{segRange[1]}</span>}
-          </div>
+          <div className="nle-transport">
+            <div className="nle-tc-group" aria-live="polite">
+              <span className="nle-tc">{formatTimecode(time, fps)}</span>
+              <span className="nle-frame-readout">
+                <b data-testid="frame">{frame}</b> / {totalFrames - 1}f
+              </span>
+            </div>
 
-          <input
-            className="scrub"
-            type="range"
-            min={0}
-            max={totalFrames - 1}
-            step={1}
-            value={frame}
-            aria-label="프레임 탐색"
-            onChange={(e) => seekFrame(Number(e.target.value))}
-          />
+            <div className="nle-transport-btns">
+              <button type="button" className="nle-btn sm" onClick={() => step(-fps)} title="Shift+←">-1s</button>
+              <button type="button" className="nle-btn sm" onClick={() => step(-1)} title="←">-1f</button>
+              <button type="button" className="nle-btn primary sm play-btn" onClick={togglePlay} title="Space / K">
+                {playing ? '일시정지' : '재생'}
+              </button>
+              <button type="button" className="nle-btn sm" onClick={() => step(1)} title="→">+1f</button>
+              <button type="button" className="nle-btn sm" onClick={() => step(fps)} title="Shift+→">+1s</button>
+            </div>
 
-          <div className="controls">
-            <button type="button" onClick={() => step(-fps)} title="Shift+←">-1s</button>
-            <button type="button" onClick={() => step(-1)} title="←">-1f</button>
-            <button type="button" className="primary" onClick={togglePlay} title="Space">{playing ? '일시정지' : '재생'}</button>
-            <button type="button" onClick={() => step(1)} title="→">+1f</button>
-            <button type="button" onClick={() => step(fps)} title="Shift+→">+1s</button>
-            <div className="fps" role="group" aria-label="프레임 기준">
+            <div className="nle-seg-ctrl" role="group" aria-label="프레임 기준">
               {[24, 30].map((f) => (
-                <button key={f} type="button" aria-pressed={fps === f} className={fps === f ? 'on' : ''} onClick={() => setFps(f)}>{f}fps</button>
+                <button key={f} type="button" aria-pressed={fps === f} className={fps === f ? 'on' : ''} onClick={() => setFps(f)}>
+                  {f}fps
+                </button>
               ))}
             </div>
           </div>
-
-          {segments.length > 0 && (
-            <div className="timeline-box">
-              <div className="timeline" aria-label="구간 타임라인">
-                {segments.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={`tl-seg act${s.act ?? 0}${segment?.id === s.id ? ' cur' : ''}`}
-                    style={{ flexGrow: s.end - s.start }}
-                    onClick={() => jumpSegment(s)}
-                    title={`${s.id} ${formatTime(s.start)} · ${s.scene}`}
-                  >{s.id}</button>
-                ))}
-                <span className="tl-head" style={{ left: `${(time / timelineMax) * 100}%` }} />
-                {visible.map((r) => (
-                  <span key={r.id} className="tl-mark" style={{ left: `${(r.time / timelineMax) * 100}%` }} />
-                ))}
-              </div>
-              {segment && <p className="scene"><b>{segment.id}</b> {segment.scene}{segment.note && <em> · 메모: {segment.note}</em>}</p>}
-            </div>
-          )}
         </section>
 
-        <section className="panel" aria-label="인스펙터 및 리뷰 목록">
-          <div className="block">
-            <div className="pane-head">
-              <h2>{editingId ? '수정요청 고치기' : '현재 프레임 수정요청'}</h2>
-              <span className="muted small">f{frame} · {formatTime(time)}</span>
-            </div>
-            <div className="chips" role="radiogroup" aria-label="수정 카테고리">
+        {/* 우측: 인스펙터 & 마커 목록 */}
+        <aside className="nle-pane nle-inspector" aria-label="인스펙터">
+          <div className="nle-pane-head">
+            <span>{editingId ? '마커 수정' : '인스펙터 · 마커 추가'}</span>
+            <span className="nle-muted">f{frame} · {formatTime(time)}</span>
+          </div>
+
+          <div className="nle-insp-form">
+            <div className="nle-cat-tabs" role="radiogroup" aria-label="수정 카테고리">
               {CATEGORIES.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={category === c} className={category === c ? 'on' : ''} onClick={() => setCategory(c)}>{c}</button>
+                <button key={c} type="button" role="radio" aria-checked={category === c} className={category === c ? 'on' : ''} onClick={() => setCategory(c)}>
+                  {c}
+                </button>
               ))}
             </div>
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={`예) ${segment?.id ?? 'p6'} 고양이가 깃털을 물고 뛸 때 뒷다리가 미끄러지듯 보임. 발이 러그에 닿게 수정`}
-              rows={4}
+              placeholder={`예) ${segment?.id ?? 'p6'} 고양이가 깃털을 물고 뛸 때 뒷다리 움직임 보정`}
+              rows={3}
               maxLength={5000}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }}
             />
-            <div className="row">
-              <button type="button" className="primary" onClick={submit}>{editingId ? '고친 내용 저장' : `프레임 ${frame} 저장`}</button>
-              {editingId && <button type="button" onClick={() => { setEditingId(null); setText(''); }}>취소</button>}
-              <span className="muted small">Ctrl+Enter 저장 · ←/→ 1프레임 · Shift 1초</span>
+            <div className="nle-form-foot">
+              <span className="nle-muted">Ctrl+Enter 저장</span>
+              <div className="row">
+                {editingId && (
+                  <button type="button" className="nle-btn sm" onClick={() => { setEditingId(null); setText(''); }}>취소</button>
+                )}
+                <button type="button" className="nle-btn primary sm" onClick={submit}>
+                  {editingId ? '수정 저장' : `f${frame} 마커 저장`}
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="block list-block">
-            <div className="list-head">
-              <h2>수정 목록 <span className="count">{visible.length}</span></h2>
-              <div className="row wrap">
-                <button type="button" className="small" onClick={copyAll}>전체 프롬프트 복사</button>
-                <button type="button" className="small" onClick={exportJson}>JSON 내보내기</button>
-                <button type="button" className="small" onClick={() => importRef.current?.click()}>JSON 불러오기</button>
-                <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void importJson(e.target.files?.[0]); e.target.value = ''; }} />
-              </div>
-            </div>
-
+          <div className="nle-pane-head nle-subbar">
+            <span>리뷰 마커 ({visible.length})</span>
             {visible.length > 0 && (
-              <div className="list-filters">
-                <input
-                  type="search"
-                  value={listQuery}
-                  onChange={(e) => setListQuery(e.target.value)}
-                  placeholder="요청 내용·구간 검색"
-                  aria-label="수정 목록 검색"
-                />
-                <div className="chips compact">
-                  {(['전체', ...CATEGORIES] as const).map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      className={`small${listFilterCat === cat ? ' on' : ''}`}
-                      onClick={() => setListFilterCat(cat)}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <input
+                type="search"
+                className="nle-inline-search"
+                value={listQuery}
+                onChange={(e) => setListQuery(e.target.value)}
+                placeholder="마커 검색"
+                aria-label="수정 목록 검색"
+              />
             )}
+          </div>
 
-            {visible.length === 0 && <p className="muted empty">아직 수정요청이 없습니다. 프레임을 맞춘 뒤 내용을 적고 저장해 주세요.</p>}
+          {visible.length > 0 && (
+            <div className="nle-filter-bar">
+              {(['전체', ...CATEGORIES] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={listFilterCat === cat ? 'on' : ''}
+                  onClick={() => setListFilterCat(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="nle-marker-scroll">
+            {visible.length === 0 && (
+              <p className="nle-empty">프레임을 맞춘 뒤 위에서 수정요청 마커를 추가하세요.</p>
+            )}
             {visible.length > 0 && filteredVisible.length === 0 && (
-              <p className="muted empty">필터 조건과 일치하는 수정요청이 없습니다.</p>
+              <p className="nle-empty">조건에 맞는 마커가 없습니다.</p>
             )}
-
-            <ul className="reqs">
+            <ul className="nle-reqs">
               {filteredVisible.map((r) => (
                 <li key={r.id} className={editingId === r.id ? 'editing' : ''}>
-                  <button type="button" className="thumb" onClick={() => goTo(r)} title="이 프레임으로 이동">
-                    {r.thumb ? <img src={r.thumb} alt={`프레임 ${r.frame}`} /> : <span>썸네일 없음</span>}
+                  <button type="button" className="nle-thumb" onClick={() => goTo(r)} title="이 프레임으로 이동">
+                    {r.thumb ? <img src={r.thumb} alt={`프레임 ${r.frame}`} /> : <span>NO THUMB</span>}
                   </button>
-                  <div className="req-body">
-                    <div className="req-meta">
-                      {r.segmentId && <span className="seg-badge">{r.segmentId}</span>}
-                      <span className="cat">{r.category}</span>
-                      <span className="muted">{formatTime(r.time)} · f{r.frame}@{r.fps}</span>
+                  <div className="nle-req-body">
+                    <div className="nle-req-meta">
+                      {r.segmentId && <span className="nle-cut-tag">{r.segmentId}</span>}
+                      <span className="nle-cat-tag">{r.category}</span>
+                      <span className="nle-muted">{formatTime(r.time)} · f{r.frame}</span>
                     </div>
-                    <p className="req-text">{r.text}</p>
-                    <div className="row wrap">
-                      <button type="button" className="primary small" onClick={() => void copyPrompt(r)}>AI 수정 프롬프트 복사</button>
-                      <button type="button" className="small" onClick={() => setOpenPromptId(openPromptId === r.id ? null : r.id)}>{openPromptId === r.id ? '닫기' : '미리보기'}</button>
-                      <button type="button" className="small" onClick={() => startEdit(r)}>수정</button>
-                      <button type="button" className="small danger" onClick={() => remove(r)}>삭제</button>
+                    <p className="nle-req-text">{r.text}</p>
+                    <div className="nle-req-actions">
+                      <button type="button" className="nle-btn primary xs" onClick={() => void copyPrompt(r)}>프롬프트 복사</button>
+                      <button type="button" className="nle-btn xs" onClick={() => setOpenPromptId(openPromptId === r.id ? null : r.id)}>
+                        {openPromptId === r.id ? '닫기' : '보기'}
+                      </button>
+                      <button type="button" className="nle-btn xs" onClick={() => startEdit(r)}>수정</button>
+                      <button type="button" className="nle-btn xs danger" onClick={() => remove(r)}>삭제</button>
                     </div>
-                    {openPromptId === r.id && <pre className="prompt">{promptFor(r)}</pre>}
+                    {openPromptId === r.id && <pre className="nle-prompt">{promptFor(r)}</pre>}
                   </div>
                 </li>
               ))}
             </ul>
           </div>
-        </section>
-      </main>
+        </aside>
+      </div>
 
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {/* 하단 전체 폭 타임라인 도크 */}
+      <footer className="nle-timeline-dock" aria-label="타임라인">
+        <div className="nle-tl-bar">
+          <div className="row">
+            <span className="nle-tl-title">TIMELINE</span>
+            {segment ? (
+              <span className="nle-scene-line">
+                <b>{segment.id}</b> {segment.scene}{segment.note ? ` · ${segment.note}` : ''}
+              </span>
+            ) : (
+              <span className="nle-muted">←/→ 1프레임 · Shift 1초 · Space 재생</span>
+            )}
+          </div>
+          <div className="nle-tl-scrub-wrap">
+            <input
+              className="nle-scrub"
+              type="range"
+              min={0}
+              max={totalFrames - 1}
+              step={1}
+              value={frame}
+              aria-label="프레임 탐색"
+              onChange={(e) => seekFrame(Number(e.target.value))}
+            />
+          </div>
+        </div>
+
+        <div className="nle-tracks">
+          {/* 좌측 트랙 헤더 */}
+          <div className="nle-track-labels" aria-hidden="true">
+            <div className="nle-ruler-label">TC</div>
+            <div className="nle-track-label">M1</div>
+            <div className="nle-track-label">V1</div>
+          </div>
+
+          {/* 우측 트랙 캔버스 */}
+          <div className="nle-track-lanes">
+            <div className="nle-ruler" onClick={handleRulerClick} title="클릭해 해당 위치로 이동">
+              {rulerTicks.map((sec) => (
+                <span key={sec} className="nle-tick" style={{ left: `${(sec / timelineMax) * 100}%` }}>
+                  {formatTime(sec)}
+                </span>
+              ))}
+            </div>
+
+            {/* M1: 마커 트랙 */}
+            <div className="nle-lane nle-lane-m1">
+              {visible.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={`nle-marker-pin${editingId === r.id ? ' active' : ''}`}
+                  style={{ left: `${(r.time / timelineMax) * 100}%` }}
+                  onClick={() => goTo(r)}
+                  title={`[${r.category}] f${r.frame}: ${r.text}`}
+                />
+              ))}
+            </div>
+
+            {/* V1: 컷/구간 트랙 */}
+            <div className="nle-lane nle-lane-v1">
+              {segments.length > 0 ? (
+                segments.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`nle-clip-block act${s.act ?? 0}${segment?.id === s.id ? ' cur' : ''}`}
+                    style={{ flexGrow: s.end - s.start }}
+                    onClick={() => jumpSegment(s)}
+                    title={`${s.id} ${formatTime(s.start)} · ${s.scene}`}
+                  >
+                    <span className="nle-clip-block-id">{s.id}</span>
+                    <span className="nle-clip-block-scene">{s.scene}</span>
+                  </button>
+                ))
+              ) : (
+                <div className="nle-clip-block act1" style={{ flexGrow: 1 }}>
+                  <span className="nle-clip-block-id">CLIP</span>
+                  <span className="nle-clip-block-scene">{source.title}</span>
+                </div>
+              )}
+            </div>
+
+            {/* 재생 헤드 */}
+            <div className="nle-playhead" style={{ left: `${(time / timelineMax) * 100}%` }} aria-hidden="true">
+              <span className="nle-playhead-cap" />
+            </div>
+          </div>
+        </div>
+      </footer>
+
+      {toast && <div className="nle-toast" role="status">{toast}</div>}
     </div>
   );
 }
