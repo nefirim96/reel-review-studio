@@ -131,23 +131,49 @@ function isNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-/** 가져온 JSON을 검증해 올바른 요청만 돌려준다. 썸네일은 data:image/ 만 허용. */
-export function parseImport(raw: unknown): RevisionRequest[] {
-  const list = Array.isArray(raw) ? raw : (raw as { requests?: unknown })?.requests;
-  if (!Array.isArray(list)) throw new Error('requests 배열이 없습니다.');
+export const FPS_MIN = 1;
+export const FPS_MAX = 120;
+export const TIME_MAX = 6 * 60 * 60; // 6시간: 릴스 검수 용도로 충분한 상한
+/** 저장 시 frame = floor(time*fps). 반올림·mediaTime 차이를 감안해 2프레임까지 허용. */
+export const FRAME_TOLERANCE = 2;
+
+/** 항목 하나의 수치 필드가 유효한지. 유효하지 않으면 사유를 돌려준다. */
+export function validateNumbers(fps: unknown, time: unknown, frame: unknown): string | null {
+  if (!isNum(fps) || fps < FPS_MIN || fps > FPS_MAX) return 'fps 범위 오류';
+  if (!isNum(time) || time < 0 || time > TIME_MAX) return 'time 범위 오류';
+  if (!isNum(frame) || !Number.isInteger(frame) || frame < 0) return 'frame 범위 오류';
+  if (Math.abs(frame - Math.floor(time * fps + EPS)) > FRAME_TOLERANCE) return 'time·frame 불일치';
+  return null;
+}
+
+export interface SanitizeResult {
+  requests: RevisionRequest[];
+  rejected: number;
+}
+
+/** 요청 배열을 항목 단위로 검증해 올바른 요청만 남긴다. 썸네일은 data:image/ 만 허용. */
+export function sanitizeRequests(list: unknown): SanitizeResult {
+  if (!Array.isArray(list)) return { requests: [], rejected: 0 };
   const out: RevisionRequest[] = [];
+  let rejected = 0;
   for (const r of list as Record<string, unknown>[]) {
-    if (!r || typeof r !== 'object') continue;
-    if (!isStr(r.id) || !isStr(r.videoKey) || !isStr(r.text) || !isNum(r.time) || !isNum(r.frame) || !isNum(r.fps)) continue;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) { rejected++; continue; }
+    if (!isStr(r.id) || !r.id || !isStr(r.videoKey) || !r.videoKey || !isStr(r.text) || validateNumbers(r.fps, r.time, r.frame)) {
+      rejected++;
+      continue;
+    }
+    const fps = r.fps as number;
+    const time = r.time as number;
+    const frame = r.frame as number;
     const category = (CATEGORIES as readonly string[]).includes(r.category as string) ? (r.category as Category) : '기타';
     const thumb = isStr(r.thumb) && r.thumb.startsWith('data:image/') ? r.thumb : null;
     out.push({
       id: r.id.slice(0, 64),
       videoKey: r.videoKey.slice(0, 300),
       videoTitle: isStr(r.videoTitle) ? r.videoTitle.slice(0, 300) : r.videoKey.slice(0, 300),
-      fps: r.fps,
-      time: r.time,
-      frame: r.frame,
+      fps,
+      time,
+      frame,
       segmentId: isStr(r.segmentId) ? r.segmentId.slice(0, 32) : null,
       category,
       text: r.text.slice(0, 5000),
@@ -156,7 +182,20 @@ export function parseImport(raw: unknown): RevisionRequest[] {
       updatedAt: isStr(r.updatedAt) ? r.updatedAt : new Date().toISOString(),
     });
   }
-  return out;
+  return { requests: out, rejected };
+}
+
+/**
+ * 내보내기 파일(JSON)을 검증한다. 문서 식별자(app·version)가 다르면 전체를 거부하고,
+ * 항목 단위로는 sanitizeRequests 규칙을 적용해 잘못된 항목만 걸러낸다.
+ */
+export function parseImport(raw: unknown): SanitizeResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('내보내기 파일 형식이 아닙니다.');
+  const doc = raw as Partial<ExportFile> & Record<string, unknown>;
+  if (doc.app !== 'reel-review-studio') throw new Error('app 식별자가 일치하지 않습니다.');
+  if (doc.version !== 1) throw new Error(`지원하지 않는 버전입니다(${String(doc.version)}).`);
+  if (!Array.isArray(doc.requests)) throw new Error('requests 배열이 없습니다.');
+  return sanitizeRequests(doc.requests);
 }
 
 /** id 기준 병합. 같은 id는 updatedAt이 더 늦은 쪽을 남긴다. */

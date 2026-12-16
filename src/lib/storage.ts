@@ -1,11 +1,11 @@
-import { parseImport, type RevisionRequest } from './core';
+import { sanitizeRequests, type RevisionRequest } from './core';
 
 const KEY = 'rrs:requests:v1';
 
 export function loadRequests(): RevisionRequest[] {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? parseImport(JSON.parse(raw)) : [];
+    return raw ? sanitizeRequests(JSON.parse(raw)).requests : [];
   } catch {
     return [];
   }

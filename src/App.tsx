@@ -254,10 +254,11 @@ export default function App() {
     if (!file) return;
     try {
       if (file.size > 20 * 1024 * 1024) throw new Error('파일이 너무 큽니다(20MB 초과).');
-      const incoming = parseImport(JSON.parse(await file.text()));
+      const { requests: incoming, rejected } = parseImport(JSON.parse(await file.text()));
+      if (incoming.length === 0) throw new Error(`유효한 수정요청이 없습니다${rejected ? `(${rejected}건 거부)` : ''}.`);
       setRequests((list) => mergeRequests(list, incoming));
       const here = incoming.filter((r) => r.videoKey === source.key).length;
-      flash(`${incoming.length}건 불러옴${here !== incoming.length ? ` (현재 영상 ${here}건)` : ''}`);
+      flash(`${incoming.length}건 불러옴${here !== incoming.length ? ` (현재 영상 ${here}건)` : ''}${rejected ? ` · ${rejected}건 거부` : ''}`);
     } catch (e) {
       flash(`불러오기 실패: ${(e as Error).message}`);
     }

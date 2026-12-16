@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import ep1 from '../data/ep1.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
-  mergeRequests, parseImport, segmentFrames, timeToFrame, toExportFile, type RevisionRequest,
+  mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
+  type RevisionRequest,
 } from './core';
 
 const req = (over: Partial<RevisionRequest> = {}): RevisionRequest => ({
-  id: 'r1', videoKey: 'ep1', videoTitle: ep1.title, fps: 24, time: 23.458, frame: 563, segmentId: 'p6',
+  id: 'r1', videoKey: 'ep1', videoTitle: ep1.title, fps: 24, time: 23.475, frame: 563, segmentId: 'p6',
   category: '동작', text: '깃털을 물고 달아날 때 다리가 미끄러지듯 보임', thumb: null,
   createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', ...over,
 });
@@ -56,7 +57,7 @@ describe('프롬프트', () => {
   it('구간·시간·프레임·요청 문안을 포함한다', () => {
     const p = buildPrompt(req(), ep1.segments[5], ep1);
     expect(p).toContain('p6');
-    expect(p).toContain('00:23.458');
+    expect(p).toContain('00:23.475');
     expect(p).toContain('프레임 563 @24fps');
     expect(p).toContain('프레임 523~622');
     expect(p).toContain('카테고리: 동작');
@@ -69,19 +70,93 @@ describe('프롬프트', () => {
   });
 });
 
+const doc = (requests: unknown[]) => ({ app: 'reel-review-studio', version: 1, exportedAt: '2026-12-16T00:00:00Z', requests });
+
 describe('가져오기', () => {
   it('내보낸 파일을 그대로 다시 읽는다', () => {
     const file = JSON.parse(JSON.stringify(toExportFile([req()])));
-    expect(parseImport(file)).toEqual([req()]);
+    expect(parseImport(file)).toEqual({ requests: [req()], rejected: 0 });
   });
   it('잘못된 항목과 위험한 썸네일을 걸러낸다', () => {
-    const out = parseImport({ requests: [{ id: 1 }, { ...req(), thumb: 'javascript:alert(1)', category: '없음' }] });
-    expect(out).toHaveLength(1);
-    expect(out[0].thumb).toBeNull();
-    expect(out[0].category).toBe('기타');
+    const out = parseImport(doc([{ id: 1 }, { ...req(), thumb: 'javascript:alert(1)', category: '없음' }]));
+    expect(out.requests).toHaveLength(1);
+    expect(out.rejected).toBe(1);
+    expect(out.requests[0].thumb).toBeNull();
+    expect(out.requests[0].category).toBe('기타');
   });
   it('형식이 틀리면 오류', () => {
     expect(() => parseImport({ foo: 1 })).toThrow();
+    expect(() => parseImport(null)).toThrow();
+    expect(() => parseImport([req()])).toThrow(); // 배열만 있는 파일은 식별자가 없어 거부
+  });
+
+  describe('문서 식별자(app·version)', () => {
+    it('app이 다르거나 없으면 거부', () => {
+      expect(() => parseImport({ ...doc([req()]), app: 'other-app' })).toThrow(/app/);
+      expect(() => parseImport({ version: 1, requests: [req()] })).toThrow(/app/);
+    });
+    it('version이 다르거나 없으면 거부', () => {
+      expect(() => parseImport({ ...doc([req()]), version: 2 })).toThrow(/버전/);
+      expect(() => parseImport({ ...doc([req()]), version: '1' })).toThrow(/버전/);
+      expect(() => parseImport({ app: 'reel-review-studio', requests: [req()] })).toThrow(/버전/);
+    });
+    it('requests가 배열이 아니면 거부', () => {
+      expect(() => parseImport({ app: 'reel-review-studio', version: 1, requests: {} })).toThrow(/requests/);
+    });
+  });
+
+  describe('fps 범위', () => {
+    it.each([0, -24, NaN, Infinity, -Infinity, 0.5, 121, 1000, '24', null])('fps=%s 거부', (fps) => {
+      expect(parseImport(doc([req({ fps: fps as number })])).requests).toHaveLength(0);
+    });
+    it.each([1, 24, 30, 60, 120])('fps=%s 허용', (fps) => {
+      const frame = Math.floor(10 * fps + 1e-4);
+      expect(parseImport(doc([req({ fps, time: 10, frame })])).requests).toHaveLength(1);
+    });
+  });
+
+  describe('time·frame 범위와 일관성', () => {
+    it.each([
+      ['음수 time', { time: -1, frame: 0 }],
+      ['NaN time', { time: NaN, frame: 0 }],
+      ['무한 time', { time: Infinity, frame: 0 }],
+      ['상한 초과 time', { time: 6 * 3600 + 1, frame: Math.floor((6 * 3600 + 1) * 24) }],
+      ['음수 frame', { time: 0, frame: -1 }],
+      ['소수 frame', { time: 1, frame: 24.5 }],
+      ['문자열 frame', { time: 1, frame: '24' }],
+      ['불일치(+3프레임)', { time: 23.475, frame: 563 + 3 }],
+      ['불일치(-3프레임)', { time: 23.475, frame: 563 - 3 }],
+      ['크게 불일치', { time: 1, frame: 9999 }],
+    ])('%s 거부', (_, over) => {
+      const out = parseImport(doc([req(over as Partial<RevisionRequest>)]));
+      expect(out.requests).toHaveLength(0);
+      expect(out.rejected).toBe(1);
+    });
+    it('허용 오차(±2프레임) 이내는 통과', () => {
+      expect(parseImport(doc([req({ frame: 565 }), req({ id: 'r2', frame: 561 })])).requests).toHaveLength(2);
+    });
+    it('경계값: time 0 · frame 0 허용', () => {
+      expect(parseImport(doc([req({ time: 0, frame: 0 })])).requests).toHaveLength(1);
+    });
+  });
+
+  it('정상·손상 항목이 섞이면 정상 항목만 남기고 거부 건수를 센다', () => {
+    const out = parseImport(doc([req(), req({ id: 'bad1', fps: -1 }), req({ id: 'bad2', frame: 999 }), 'x', null, req({ id: 'ok2' })]));
+    expect(out.requests.map((r) => r.id)).toEqual(['r1', 'ok2']);
+    expect(out.rejected).toBe(4);
+  });
+
+  it('validateNumbers 사유', () => {
+    expect(validateNumbers(24, 23.475, 563)).toBeNull();
+    expect(validateNumbers(-24, 1, 24)).toMatch(/fps/);
+    expect(validateNumbers(24, -1, 0)).toMatch(/time/);
+    expect(validateNumbers(24, 1, -1)).toMatch(/frame/);
+    expect(validateNumbers(24, 1, 50)).toMatch(/불일치/);
+  });
+
+  it('localStorage용 sanitizeRequests는 배열이 아니면 빈 결과', () => {
+    expect(sanitizeRequests({ requests: [req()] })).toEqual({ requests: [], rejected: 0 });
+    expect(sanitizeRequests([req()]).requests).toHaveLength(1);
   });
   it('병합 시 최신 수정본을 남긴다', () => {
     const merged = mergeRequests([req()], [req({ text: '새 내용', updatedAt: '2026-12-17T00:00:00Z' }), req({ id: 'r2' })]);
