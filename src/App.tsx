@@ -10,6 +10,7 @@ import { copyText, downloadJson, loadRequests, newId, saveRequests } from './lib
 
 // 첫 번째 항목이 기본 선택. v3는 비교용으로 유지(id ep1은 저장된 수정요청 호환을 위해 그대로 둔다).
 const EPISODES: Episode[] = [ep1V4Data as Episode, ep1Data as Episode];
+const PLAYBACK_RATES = [0.5, 1, 1.5] as const;
 
 type Source =
   | { kind: 'episode'; key: string; title: string; src: string; ep: Episode }
@@ -22,6 +23,14 @@ type VideoWithRVFC = HTMLVideoElement & {
   cancelVideoFrameCallback?: (id: number) => void;
 };
 
+function formatTimecode(sec: number, fps: number): string {
+  const safe = Math.max(0, sec);
+  const mins = Math.floor(safe / 60);
+  const secs = Math.floor(safe % 60);
+  const f = Math.min(Math.max(0, Math.floor((safe - Math.floor(safe)) * fps + 1e-4)), Math.max(0, fps - 1));
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}:${String(f).padStart(2, '0')}`;
+}
+
 export default function App() {
   const videoRef = useRef<VideoWithRVFC>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -32,6 +41,9 @@ export default function App() {
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(EPISODES[0].duration);
   const [playing, setPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [safeArea, setSafeArea] = useState(false);
+  const [binOpen, setBinOpen] = useState(true);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -40,6 +52,9 @@ export default function App() {
   const [text, setText] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [openPromptId, setOpenPromptId] = useState<string | null>(null);
+  const [epQuery, setEpQuery] = useState('');
+  const [listFilterCat, setListFilterCat] = useState<Category | '전체'>('전체');
+  const [listQuery, setListQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
 
   const ep = source.ep;
@@ -49,10 +64,45 @@ export default function App() {
   // 구간은 원본 fps 프레임 기준으로 판정한다(30fps 선택 시에도 같은 시점이면 같은 구간).
   const segment = ep ? findSegment(segments, timeToFrame(time, ep.fps)) : null;
 
+  const countByVideo = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of requests) map.set(r.videoKey, (map.get(r.videoKey) ?? 0) + 1);
+    return map;
+  }, [requests]);
+
+  const savedLocalArchives = useMemo(() => {
+    const episodeIds = new Set(EPISODES.map((e) => e.id));
+    const map = new Map<string, { key: string; title: string; count: number }>();
+    for (const r of requests) {
+      if (episodeIds.has(r.videoKey)) continue;
+      const cur = map.get(r.videoKey);
+      if (cur) cur.count += 1;
+      else map.set(r.videoKey, { key: r.videoKey, title: r.videoTitle, count: 1 });
+    }
+    return [...map.values()];
+  }, [requests]);
+
+  const filteredEpisodes = useMemo(() => {
+    const q = epQuery.trim().toLowerCase();
+    if (!q) return EPISODES;
+    return EPISODES.filter((e) =>
+      `${e.id} ${e.title} ${e.style ?? ''}`.toLowerCase().includes(q),
+    );
+  }, [epQuery]);
+
   const visible = useMemo(
     () => requests.filter((r) => r.videoKey === source.key).sort((a, b) => a.time - b.time),
     [requests, source.key],
   );
+
+  const filteredVisible = useMemo(() => {
+    const q = listQuery.trim().toLowerCase();
+    return visible.filter((r) => {
+      if (listFilterCat !== '전체' && r.category !== listFilterCat) return false;
+      if (q && !`${r.text} ${r.segmentId ?? ''} ${r.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [visible, listFilterCat, listQuery]);
 
   const toastTimer = useRef(0);
   const flash = useCallback((msg: string) => {
@@ -66,6 +116,11 @@ export default function App() {
     if (!saveRequests(requests)) flash('저장 공간이 부족합니다. JSON으로 내보낸 뒤 일부를 삭제해 주세요.');
   }, [requests, flash]);
 
+  // 재생 속도 반영
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = playbackRate;
+  }, [playbackRate, source.src]);
+
   // 재생 중 현재 시각 추적: requestVideoFrameCallback이 있으면 실제 표시 프레임 기준으로 갱신
   useEffect(() => {
     const v = videoRef.current;
@@ -75,7 +130,6 @@ export default function App() {
     const onTime = () => setTime(v.currentTime);
     if (v.requestVideoFrameCallback) {
       // 재생 중에는 실제 표시 프레임 시각, 정지 중에는 이동 목표 시각(currentTime)을 쓴다.
-      // 정지 중에도 mediaTime을 쓰면 원본보다 높은 fps(예: 24fps 영상을 30fps로 검수)에서 +1f가 같은 프레임에 갇힌다.
       const loop = (_: number, meta: { mediaTime: number }) => {
         setTime(v.paused ? v.currentTime : meta.mediaTime);
         id = v.requestVideoFrameCallback!(loop);
@@ -276,24 +330,135 @@ export default function App() {
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={(e) => { e.preventDefault(); setDragging(false); loadFile(e.dataTransfer.files[0]); }}
     >
-      <header className="topbar">
-        <h1>Reel Review Studio</h1>
-        <div className="source-pick">
-          <select
-            aria-label="에피소드 선택"
-            value={source.kind === 'episode' ? source.key : '__local'}
-            onChange={(e) => e.target.value !== '__local' && selectEpisode(e.target.value)}
-          >
-            {EPISODES.map((e) => <option key={e.id} value={e.id}>{e.id} · {e.title}</option>)}
-            {source.kind === 'local' && <option value="__local">로컬 · {source.title}</option>}
-          </select>
-          <button type="button" onClick={() => fileRef.current?.click()}>로컬 영상 열기</button>
+      <header className="studio-bar">
+        <div className="brand">
+          <span className="brand-dot" aria-hidden="true" />
+          <div className="brand-copy">
+            <h1>Reel Review Studio</h1>
+            <span className="brand-sub">FRAME-ACCURATE QC WORKSPACE</span>
+          </div>
+          <span className="active-pill" title={source.title}>
+            {source.kind === 'episode' ? source.key : 'LOCAL'} · {source.title}
+          </span>
+        </div>
+
+        <div className="bar-actions">
+          <div className="studio-stats" aria-label="스튜디오 요약">
+            <span>에피소드 <b>{EPISODES.length}</b></span>
+            <span>누적 요청 <b>{requests.length}</b></span>
+          </div>
+          <button type="button" className={binOpen ? 'on' : ''} onClick={() => setBinOpen((v) => !v)}>
+            미디어 빈 {binOpen ? '접기' : '열기'}
+          </button>
+          <button type="button" className="primary" onClick={() => fileRef.current?.click()}>로컬 영상 열기</button>
           <input ref={fileRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden onChange={(e) => { loadFile(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
       </header>
 
-      <main className="layout">
-        <section className="stage" aria-label="플레이어">
+      <main className={`workspace${binOpen ? '' : ' bin-collapsed'}`}>
+        {binOpen && (
+          <aside className="media-bin" aria-label="미디어 빈">
+            <div className="pane-head">
+              <h2>미디어 빈</h2>
+              <span className="count">{EPISODES.length}</span>
+            </div>
+            <input
+              type="search"
+              className="bin-search"
+              value={epQuery}
+              onChange={(e) => setEpQuery(e.target.value)}
+              placeholder="에피소드·스타일 검색"
+              aria-label="에피소드 검색"
+            />
+
+            <div className="bin-list">
+              {filteredEpisodes.map((item) => {
+                const active = source.kind === 'episode' && source.key === item.id;
+                const reqCount = countByVideo.get(item.id) ?? 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`bin-card${active ? ' active' : ''}`}
+                    onClick={() => selectEpisode(item.id)}
+                  >
+                    <div className="bin-card-top">
+                      <span className="bin-id">{item.id}</span>
+                      {reqCount > 0 && <span className="bin-badge">{reqCount}건</span>}
+                    </div>
+                    <strong className="bin-title">{item.title}</strong>
+                    <div className="bin-meta">
+                      <span>{item.fps}fps</span>
+                      <span>{formatTime(item.duration)}</span>
+                      <span>{item.segments.length}컷</span>
+                    </div>
+                  </button>
+                );
+              })}
+              {filteredEpisodes.length === 0 && (
+                <p className="muted empty">검색과 일치하는 에피소드가 없습니다.</p>
+              )}
+            </div>
+
+            {source.kind === 'local' && (
+              <div className="bin-section">
+                <div className="bin-sec-title">현재 로컬 파일</div>
+                <div className="bin-card active">
+                  <div className="bin-card-top">
+                    <span className="bin-id">LOCAL</span>
+                    <span className="bin-badge">{visible.length}건</span>
+                  </div>
+                  <strong className="bin-title">{source.title}</strong>
+                </div>
+              </div>
+            )}
+
+            {savedLocalArchives.length > 0 && (
+              <div className="bin-section">
+                <div className="bin-sec-title">저장된 로컬 리뷰 이력</div>
+                <ul className="bin-archive">
+                  {savedLocalArchives.map((a) => (
+                    <li key={a.key}>
+                      <span className="bin-archive-name" title={a.title}>{a.title}</span>
+                      <span className="count">{a.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </aside>
+        )}
+
+        <section className="stage" aria-label="프리뷰 모니터">
+          <div className="pane-head">
+            <div className="row">
+              <h2>프로그램 모니터</h2>
+              <span className="seg-badge" data-empty={!segment}>{segment ? segment.id : '구간 없음'}</span>
+            </div>
+            <div className="row">
+              <button
+                type="button"
+                className={`small${safeArea ? ' on' : ''}`}
+                onClick={() => setSafeArea((v) => !v)}
+                title="인스타 릴스 상·하단 UI 가림 안전 여백 표시"
+              >
+                안전 여백
+              </button>
+              <div className="rate-group" role="group" aria-label="재생 속도">
+                {PLAYBACK_RATES.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    className={`small${playbackRate === rate ? ' on' : ''}`}
+                    onClick={() => setPlaybackRate(rate)}
+                  >
+                    {rate}x
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           <div className="video-wrap">
             <video
               key={source.src}
@@ -308,13 +473,21 @@ export default function App() {
               onError={() => setVideoError('영상을 재생할 수 없습니다. 브라우저가 지원하는 코덱(H.264 MP4 등)인지 확인해 주세요.')}
               onClick={togglePlay}
             />
+            {safeArea && (
+              <div className="safe-overlay" aria-hidden="true">
+                <div className="safe-top">릴스 상단 여백</div>
+                <div className="safe-box" />
+                <div className="safe-right">우측 버튼</div>
+                <div className="safe-bottom">캡션·오디오 바 영역</div>
+              </div>
+            )}
             {videoError && <div className="video-error">{videoError}</div>}
             <div className="drop-hint">여기에 영상을 놓으면 바로 검수합니다</div>
           </div>
 
           <div className="readout" aria-live="polite">
-            <span className="seg-badge" data-empty={!segment}>{segment ? segment.id : '구간 없음'}</span>
-            <span><b>{formatTime(time)}</b></span>
+            <span className="tc">{formatTimecode(time, fps)}</span>
+            <span className="muted">{formatTime(time)}</span>
             <span>프레임 <b data-testid="frame">{frame}</b> / {totalFrames - 1}</span>
             {segRange && <span className="muted">구간 {segRange[0]}~{segRange[1]}</span>}
           </div>
@@ -343,13 +516,8 @@ export default function App() {
             </div>
           </div>
 
-          {segment && <p className="scene"><b>{segment.id}</b> {segment.scene}{segment.note && <em> · 메모: {segment.note}</em>}</p>}
-        </section>
-
-        <section className="panel">
           {segments.length > 0 && (
-            <div className="block">
-              <h2>구간 이동</h2>
+            <div className="timeline-box">
               <div className="timeline" aria-label="구간 타임라인">
                 {segments.map((s) => (
                   <button
@@ -366,11 +534,17 @@ export default function App() {
                   <span key={r.id} className="tl-mark" style={{ left: `${(r.time / timelineMax) * 100}%` }} />
                 ))}
               </div>
+              {segment && <p className="scene"><b>{segment.id}</b> {segment.scene}{segment.note && <em> · 메모: {segment.note}</em>}</p>}
             </div>
           )}
+        </section>
 
+        <section className="panel" aria-label="인스펙터 및 리뷰 목록">
           <div className="block">
-            <h2>{editingId ? '수정요청 고치기' : '현재 프레임 수정요청'}</h2>
+            <div className="pane-head">
+              <h2>{editingId ? '수정요청 고치기' : '현재 프레임 수정요청'}</h2>
+              <span className="muted small">f{frame} · {formatTime(time)}</span>
+            </div>
             <div className="chips" role="radiogroup" aria-label="수정 카테고리">
               {CATEGORIES.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={category === c} className={category === c ? 'on' : ''} onClick={() => setCategory(c)}>{c}</button>
@@ -391,19 +565,48 @@ export default function App() {
             </div>
           </div>
 
-          <div className="block">
+          <div className="block list-block">
             <div className="list-head">
               <h2>수정 목록 <span className="count">{visible.length}</span></h2>
               <div className="row wrap">
-                <button type="button" onClick={copyAll}>전체 프롬프트 복사</button>
-                <button type="button" onClick={exportJson}>JSON 내보내기</button>
-                <button type="button" onClick={() => importRef.current?.click()}>JSON 불러오기</button>
+                <button type="button" className="small" onClick={copyAll}>전체 프롬프트 복사</button>
+                <button type="button" className="small" onClick={exportJson}>JSON 내보내기</button>
+                <button type="button" className="small" onClick={() => importRef.current?.click()}>JSON 불러오기</button>
                 <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void importJson(e.target.files?.[0]); e.target.value = ''; }} />
               </div>
             </div>
+
+            {visible.length > 0 && (
+              <div className="list-filters">
+                <input
+                  type="search"
+                  value={listQuery}
+                  onChange={(e) => setListQuery(e.target.value)}
+                  placeholder="요청 내용·구간 검색"
+                  aria-label="수정 목록 검색"
+                />
+                <div className="chips compact">
+                  {(['전체', ...CATEGORIES] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`small${listFilterCat === cat ? ' on' : ''}`}
+                      onClick={() => setListFilterCat(cat)}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {visible.length === 0 && <p className="muted empty">아직 수정요청이 없습니다. 프레임을 맞춘 뒤 내용을 적고 저장해 주세요.</p>}
+            {visible.length > 0 && filteredVisible.length === 0 && (
+              <p className="muted empty">필터 조건과 일치하는 수정요청이 없습니다.</p>
+            )}
+
             <ul className="reqs">
-              {visible.map((r) => (
+              {filteredVisible.map((r) => (
                 <li key={r.id} className={editingId === r.id ? 'editing' : ''}>
                   <button type="button" className="thumb" onClick={() => goTo(r)} title="이 프레임으로 이동">
                     {r.thumb ? <img src={r.thumb} alt={`프레임 ${r.frame}`} /> : <span>썸네일 없음</span>}
