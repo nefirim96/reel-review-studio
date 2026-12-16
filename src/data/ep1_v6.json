@@ -1,0 +1,145 @@
+{
+  "id": "ep1-v6",
+  "title": "??? ?? 1? ? ?? ?? (v6)",
+  "src": "/videos/kongi_ep01_v6.mp4",
+  "sourceFile": "kongi_ep01_prank/final/kongi_mochi_ep01_prank_v6.mp4",
+  "sourceResolution": "1080x1920",
+  "webResolution": "540x960",
+  "fps": 24,
+  "duration": 54.8,
+  "totalFrames": 1315,
+  "crossfade": 0.08,
+  "style": "Pixar-style 3D, 고정 원거리 카메라, 대사 없음, FreeVideo H3 --continue-from + --continue-anchor 체이닝 (704x1248 → 1080x1920)",
+  "segments": [
+    {
+      "id": "p1",
+      "act": 1,
+      "start": 0.0,
+      "end": 5.09,
+      "frameStart": 0,
+      "frameEnd": 121,
+      "scene": "아이가 오른손 주먹에 깃털 대를 꼭 쥔 채 무릎걸음으로 잠든 고양이(모찌)에게 다가감",
+      "note": ""
+    },
+    {
+      "id": "p2",
+      "act": 1,
+      "start": 5.09,
+      "end": 9.26,
+      "frameStart": 122,
+      "frameEnd": 221,
+      "scene": "아이가 무릎 꿇고 손가락에 쥔 깃털로 고양이 코를 간질이며 웃음을 참음, 고양이 재채기 후 눈을 뜸",
+      "note": ""
+    },
+    {
+      "id": "p3",
+      "act": 1,
+      "start": 9.26,
+      "end": 13.43,
+      "frameStart": 222,
+      "frameEnd": 321,
+      "scene": "깨어난 고양이가 앉아 아이 손의 깃털을 앞발로 툭툭 침, 아이는 눈을 감고 웃음, 방울 소리",
+      "note": ""
+    },
+    {
+      "id": "p4",
+      "act": 1,
+      "start": 13.43,
+      "end": 17.43,
+      "frameStart": 322,
+      "frameEnd": 417,
+      "scene": "고양이가 다가와 아이 가슴을 머리·앞발로 밀고, 아이가 러그에 누워 웃음(깃털은 옆에 떨어짐)",
+      "note": ""
+    },
+    {
+      "id": "p5",
+      "act": 2,
+      "start": 17.43,
+      "end": 21.61,
+      "frameStart": 418,
+      "frameEnd": 518,
+      "scene": "아이가 일어나 앉고 고양이가 러그 위 깃털을 냄새 맡고 입에 뭄",
+      "note": ""
+    },
+    {
+      "id": "p6",
+      "act": 2,
+      "start": 21.61,
+      "end": 25.78,
+      "frameStart": 519,
+      "frameEnd": 618,
+      "scene": "???? ??? ?? ?? ??? ??? ?? ???? ?? ???, ??? ??? ??? ?",
+      "note": ""
+    },
+    {
+      "id": "p7",
+      "act": 2,
+      "start": 25.78,
+      "end": 29.95,
+      "frameStart": 619,
+      "frameEnd": 718,
+      "scene": "??? ??? ???? ??? ????, ???? ?? ? ???? ?? ??",
+      "note": ""
+    },
+    {
+      "id": "p8",
+      "act": 2,
+      "start": 29.95,
+      "end": 33.85,
+      "frameStart": 719,
+      "frameEnd": 811,
+      "scene": "??? ????? ???? ???? ????? ????? ??? ?? ??",
+      "note": ""
+    },
+    {
+      "id": "p9",
+      "act": 2,
+      "start": 33.85,
+      "end": 38.02,
+      "frameStart": 812,
+      "frameEnd": 911,
+      "scene": "러그 가운데에서 함께 뒹굴며 고양이가 아이의 빈 손을 톡톡 침",
+      "note": ""
+    },
+    {
+      "id": "p10",
+      "act": 3,
+      "start": 38.02,
+      "end": 42.19,
+      "frameStart": 912,
+      "frameEnd": 1012,
+      "scene": "누워 있던 아이가 같은 자리에서 몸을 굴려 일어나 앉고, 손가락을 꼬물거리자 고양이가 앞발로 톡톡 침",
+      "note": ""
+    },
+    {
+      "id": "p11",
+      "act": 3,
+      "start": 42.19,
+      "end": 46.36,
+      "frameStart": 1013,
+      "frameEnd": 1112,
+      "scene": "아이가 웃으며 러그에 뒤로 눕고, 고양이가 옆에서 뒤집어 방울을 건드림",
+      "note": ""
+    },
+    {
+      "id": "p12",
+      "act": 3,
+      "start": 46.36,
+      "end": 50.53,
+      "frameStart": 1113,
+      "frameEnd": 1212,
+      "scene": "지친 아이가 소파 앞에 기대 앉고 고양이가 옆에 웅크려 크게 하품",
+      "note": ""
+    },
+    {
+      "id": "p13",
+      "act": 3,
+      "start": 50.53,
+      "end": 54.8,
+      "frameStart": 1213,
+      "frameEnd": 1314,
+      "scene": "햇살 속에서 서로 기대고 아이의 장난스러운 미소, 고양이 느린 눈 깜빡임으로 마무리",
+      "note": ""
+    }
+  ]
+}

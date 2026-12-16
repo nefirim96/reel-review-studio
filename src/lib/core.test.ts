@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import ep1 from '../data/ep1.json';
 import ep1v4 from '../data/ep1_v4.json';
 import ep1v5 from '../data/ep1_v5.json';
+import ep1v6 from '../data/ep1_v6.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
@@ -83,6 +84,19 @@ describe('ep1 v5 구간', () => {
     expect(at(28)).toBe('p1');
     expect(at(233)).toBe('p3');
     expect(at(924)).toBe('p10');
+  });
+});
+
+describe('ep1 v6 segments', () => {
+  it('uses v6 video metadata and contiguous frame ranges', () => {
+    expect(ep1v6.id).toBe('ep1-v6');
+    expect(ep1v6.src).toBe('/videos/kongi_ep01_v6.mp4');
+    expect(ep1v6.duration).toBe(54.8);
+    expect(ep1v6.totalFrames).toBe(1315);
+    expect(ep1v6.segments).toHaveLength(13);
+    expect(ep1v6.segments[0].frameStart).toBe(0);
+    expect(ep1v6.segments.at(-1)!.frameEnd).toBe(ep1v6.totalFrames - 1);
+    for (let i = 1; i < ep1v6.segments.length; i++) expect(ep1v6.segments[i].frameStart).toBe(ep1v6.segments[i - 1].frameEnd + 1);
   });
 });
 
