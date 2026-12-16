@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ep1Data from './data/ep1.json';
+import ep1V4Data from './data/ep1_v4.json';
 import {
   CATEGORIES, buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, segmentFrames, timeToFrame, toExportFile,
@@ -7,7 +8,8 @@ import {
 } from './lib/core';
 import { copyText, downloadJson, loadRequests, newId, saveRequests } from './lib/storage';
 
-const EPISODES: Episode[] = [ep1Data as Episode];
+// 첫 번째 항목이 기본 선택. v3는 비교용으로 유지(id ep1은 저장된 수정요청 호환을 위해 그대로 둔다).
+const EPISODES: Episode[] = [ep1V4Data as Episode, ep1Data as Episode];
 
 type Source =
   | { kind: 'episode'; key: string; title: string; src: string; ep: Episode }

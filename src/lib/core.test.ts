@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import ep1 from '../data/ep1.json';
+import ep1v4 from '../data/ep1_v4.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
@@ -50,6 +51,18 @@ describe('ep1 구간', () => {
     // 30fps 환산도 구간끼리 빈틈이 없어야 한다
     const s30 = ep1.segments.map((s) => segmentFrames(s, 30, 24));
     for (let i = 1; i < s30.length; i++) expect(s30[i][0]).toBe(s30[i - 1][1] + 1);
+  });
+});
+
+describe('ep1 v4 구간', () => {
+  it('id·영상 경로·프레임 연속성', () => {
+    expect(ep1v4.id).toBe('ep1-v4');
+    expect(ep1v4.src).toBe('/videos/kongi_ep01_v4.mp4');
+    const s = ep1v4.segments;
+    expect(s).toHaveLength(13);
+    expect(s[0].frameStart).toBe(0);
+    expect(s.at(-1)!.frameEnd).toBe(ep1v4.totalFrames - 1);
+    for (let i = 1; i < s.length; i++) expect(s[i].frameStart).toBe(s[i - 1].frameEnd + 1);
   });
 });
 
