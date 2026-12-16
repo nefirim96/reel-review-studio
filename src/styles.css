@@ -438,6 +438,10 @@ textarea { resize: vertical; line-height: 1.45; }
 .nle-frame-readout b { color: var(--text); }
 .nle-transport-btns { display: flex; gap: 4px; align-items: center; }
 .nle-transport-btns .play-btn { min-width: 64px; }
+.nle-audio-ctrl { display: flex; gap: 6px; align-items: center; }
+.nle-audio-ctrl .nle-btn { min-width: 58px; }
+.nle-audio-ctrl input[type='range'] { width: 72px; accent-color: var(--accent); }
+.nle-audio-ctrl .nle-muted { min-width: 32px; text-align: right; }
 
 /* 우측 인스펙터 */
 .nle-inspector {

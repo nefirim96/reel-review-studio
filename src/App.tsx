@@ -44,6 +44,8 @@ export default function App() {
   const [duration, setDuration] = useState(EPISODES[0].duration);
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
   const [safeArea, setSafeArea] = useState(false);
   const [binOpen, setBinOpen] = useState(true);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -122,6 +124,14 @@ export default function App() {
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = playbackRate;
   }, [playbackRate, source.src]);
+
+  // 음소거·볼륨 반영 (기본: 소리 켬, 100%)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = muted;
+    v.volume = volume;
+  }, [muted, volume, source.src]);
 
   // 재생 중 현재 시각 추적: requestVideoFrameCallback이 있으면 실제 표시 프레임 기준으로 갱신
   useEffect(() => {
@@ -492,6 +502,10 @@ export default function App() {
                 onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
+                onVolumeChange={(e) => {
+                  setMuted(e.currentTarget.muted);
+                  setVolume(e.currentTarget.volume);
+                }}
                 onError={() => setVideoError('영상을 재생할 수 없습니다. H.264 MP4 등 지원 코덱인지 확인해 주세요.')}
                 onClick={togglePlay}
               />
@@ -525,6 +539,40 @@ export default function App() {
               </button>
               <button type="button" className="nle-btn sm" onClick={() => step(1)} title="→">+1f</button>
               <button type="button" className="nle-btn sm" onClick={() => step(fps)} title="Shift+→">+1s</button>
+            </div>
+
+            <div className="nle-audio-ctrl" role="group" aria-label="소리">
+              <button
+                type="button"
+                className={`nle-btn sm${muted || volume === 0 ? '' : ' on'}`}
+                aria-pressed={!muted}
+                data-testid="mute-toggle"
+                onClick={() => {
+                  if (muted || volume === 0) {
+                    setMuted(false);
+                    if (volume === 0) setVolume(1);
+                  } else {
+                    setMuted(true);
+                  }
+                }}
+                title="소리 켬/끔"
+              >
+                {muted || volume === 0 ? '소리 끔' : '소리 켬'}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={muted ? 0 : volume}
+                aria-label="볼륨"
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setVolume(next);
+                  setMuted(next === 0);
+                }}
+              />
+              <span className="nle-muted">{muted ? 0 : Math.round(volume * 100)}%</span>
             </div>
 
             <div className="nle-seg-ctrl" role="group" aria-label="프레임 기준">
