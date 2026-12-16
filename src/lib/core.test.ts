@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ep1 from '../data/ep1.json';
 import ep1v4 from '../data/ep1_v4.json';
+import ep1v5 from '../data/ep1_v5.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
@@ -63,6 +64,25 @@ describe('ep1 v4 구간', () => {
     expect(s[0].frameStart).toBe(0);
     expect(s.at(-1)!.frameEnd).toBe(ep1v4.totalFrames - 1);
     for (let i = 1; i < s.length; i++) expect(s[i].frameStart).toBe(s[i - 1].frameEnd + 1);
+  });
+});
+
+describe('ep1 v5 구간', () => {
+  it('id·영상 경로·프레임 연속성', () => {
+    expect(ep1v5.id).toBe('ep1-v5');
+    expect(ep1v5.src).toBe('/videos/kongi_ep01_v5.mp4');
+    const s = ep1v5.segments;
+    expect(s).toHaveLength(13);
+    expect(s[0].frameStart).toBe(0);
+    expect(s.at(-1)!.frameEnd).toBe(ep1v5.totalFrames - 1);
+    for (let i = 1; i < s.length; i++) expect(s[i].frameStart).toBe(s[i - 1].frameEnd + 1);
+  });
+
+  it('수정 요청 지점이 올바른 구간에 속한다(p1 f28, p3 f233, p10 f924)', () => {
+    const at = (f: number) => ep1v5.segments.find((x) => f >= x.frameStart && f <= x.frameEnd)!.id;
+    expect(at(28)).toBe('p1');
+    expect(at(233)).toBe('p3');
+    expect(at(924)).toBe('p10');
   });
 });
 
