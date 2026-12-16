@@ -5,6 +5,7 @@ import ep1v5 from '../data/ep1_v5.json';
 import ep1V6Data from '../data/ep1_v6.json';
 import ep1V7Data from '../data/ep1_v7.json';
 import ep1V8Data from '../data/ep1_v8.json';
+import ep1V9Data from '../data/ep1_v9.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
@@ -143,6 +144,27 @@ describe('ep1 v8 segments', () => {
     // p1~p12는 v7과 동일, p13만 f1253에서 끝난다(f1261 이후 일그러짐 구간 제거)
     expect(ep1V8Data.segments.slice(0, 12).map((s) => [s.frameStart, s.frameEnd])).toEqual(ep1V7Data.segments.slice(0, 12).map((s) => [s.frameStart, s.frameEnd]));
     expect(ep1V8Data.segments[12].frameEnd).toBeLessThan(1261);
+  });
+});
+
+describe('ep1 v9 segments', () => {
+  it('keeps v8 timing while replacing p10 (bell smear f906~924) and chained p11~p13', () => {
+    expect(ep1V9Data.id).toBe('ep1-v9');
+    expect(ep1V9Data.src).toBe('/videos/kongi_ep01_v9.mp4');
+    expect(ep1V9Data.duration).toBe(52.25);
+    expect(ep1V9Data.totalFrames).toBe(1254);
+    expect(ep1V9Data.segments).toHaveLength(13);
+    for (const segment of ep1V9Data.segments) expect(segment.scene).toMatch(/[가-힣]/);
+    expect(ep1V9Data.segments.at(-1)!.frameEnd).toBe(ep1V9Data.totalFrames - 1);
+    // 구간 경계는 v8과 동일(p13 70프레임 트림 유지)
+    expect(ep1V9Data.segments.map((s) => [s.frameStart, s.frameEnd])).toEqual(ep1V8Data.segments.map((s) => [s.frameStart, s.frameEnd]));
+    // 지정 문제 구간 f906~924는 p10 안에 있고, p10은 방울을 건드리지 않는 장면으로 바뀌었다
+    const p10 = findSegment(ep1V9Data.segments, 915)!;
+    expect(p10.id).toBe('p10');
+    expect(p10.frameStart).toBeLessThanOrEqual(906);
+    expect(p10.frameEnd).toBeGreaterThanOrEqual(924);
+    expect(p10.scene).toContain('건드리지 않고');
+    expect(p10.note).toContain('v9');
   });
 });
 
