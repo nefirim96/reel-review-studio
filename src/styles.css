@@ -806,4 +806,9 @@ textarea { resize: vertical; line-height: 1.45; }
 @media (max-width: 680px) {
   .nle-proj-name, .nle-stat, .nle-tl-scrub-wrap { display: none; }
   .nle-transport { flex-wrap: wrap; }
+  /* 390px 등 좁은 화면: 그리드 열이 내용 최소폭으로 늘어나 가로 넘침 방지 */
+  .nle-app { grid-template-columns: minmax(0, 1fr); }
+  .nle-topbar { flex-wrap: wrap; padding: 6px 10px; row-gap: 6px; }
+  .nle-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
+  .nle-tl-bar > .row, .nle-scene-line { min-width: 0; }
 }
