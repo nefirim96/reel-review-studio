@@ -121,7 +121,7 @@ export function buildBatchPrompt(reqs: RevisionRequest[], segments: Segment[], e
     seen.add(key);
     return true;
   });
-  const sorted = [...uniq].sort((a, b) => a.time - b.time || a.frame - b.frame);
+  const sorted = uniq.sort((a, b) => a.time - b.time || a.frame - b.frame);
 
   // 구간(타임라인 순)별 그룹화. 구간 미지정/알 수 없는 구간은 맨 뒤.
   const order = new Map(segments.map((s, i) => [s.id, i]));
