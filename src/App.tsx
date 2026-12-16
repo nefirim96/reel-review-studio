@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ep1Data from './data/ep1.json';
+import {
+  CATEGORIES, buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
+  mergeRequests, parseImport, segmentFrames, timeToFrame, toExportFile,
+  type Category, type Episode, type RevisionRequest, type Segment,
+} from './lib/core';
+import { copyText, downloadJson, loadRequests, newId, saveRequests } from './lib/storage';
+
+const EPISODES: Episode[] = [ep1Data as Episode];
+
+type Source =
+  | { kind: 'episode'; key: string; title: string; src: string; ep: Episode }
+  | { kind: 'local'; key: string; title: string; src: string; ep: null };
+
+const episodeSource = (ep: Episode): Source => ({ kind: 'episode', key: ep.id, title: ep.title, src: ep.src, ep });
+
+type VideoWithRVFC = HTMLVideoElement & {
+  requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number;
+  cancelVideoFrameCallback?: (id: number) => void;
+};
+
+export default function App() {
+  const videoRef = useRef<VideoWithRVFC>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const [source, setSource] = useState<Source>(() => episodeSource(EPISODES[0]));
+  const [fps, setFps] = useState<number>(EPISODES[0].fps);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(EPISODES[0].duration);
+  const [playing, setPlaying] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const [requests, setRequests] = useState<RevisionRequest[]>(() => loadRequests());
+  const [category, setCategory] = useState<Category>('동작');
+  const [text, setText] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [openPromptId, setOpenPromptId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const ep = source.ep;
+  const segments: Segment[] = ep?.segments ?? [];
+  const totalFrames = ep && fps === ep.fps ? ep.totalFrames : Math.max(1, Math.floor(duration * fps + 1e-4));
+  const frame = clampFrame(timeToFrame(time, fps), totalFrames);
+  // 구간은 원본 fps 프레임 기준으로 판정한다(30fps 선택 시에도 같은 시점이면 같은 구간).
+  const segment = ep ? findSegment(segments, timeToFrame(time, ep.fps)) : null;
+
+  const visible = useMemo(
+    () => requests.filter((r) => r.videoKey === source.key).sort((a, b) => a.time - b.time),
+    [requests, source.key],
+  );
+
+  const toastTimer = useRef(0);
+  const flash = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  // 저장
+  useEffect(() => {
+    if (!saveRequests(requests)) flash('저장 공간이 부족합니다. JSON으로 내보낸 뒤 일부를 삭제해 주세요.');
+  }, [requests, flash]);
+
+  // 재생 중 현재 시각 추적: requestVideoFrameCallback이 있으면 실제 표시 프레임 기준으로 갱신
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    let id = 0;
+    let raf = 0;
+    const onTime = () => setTime(v.currentTime);
+    if (v.requestVideoFrameCallback) {
+      // 재생 중에는 실제 표시 프레임 시각, 정지 중에는 이동 목표 시각(currentTime)을 쓴다.
+      // 정지 중에도 mediaTime을 쓰면 원본보다 높은 fps(예: 24fps 영상을 30fps로 검수)에서 +1f가 같은 프레임에 갇힌다.
+      const loop = (_: number, meta: { mediaTime: number }) => {
+        setTime(v.paused ? v.currentTime : meta.mediaTime);
+        id = v.requestVideoFrameCallback!(loop);
+      };
+      id = v.requestVideoFrameCallback(loop);
+    } else {
+      const tick = () => {
+        setTime(v.currentTime);
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+    v.addEventListener('seeked', onTime);
+    v.addEventListener('timeupdate', onTime);
+    return () => {
+      if (id && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(id);
+      if (raf) cancelAnimationFrame(raf);
+      v.removeEventListener('seeked', onTime);
+      v.removeEventListener('timeupdate', onTime);
+    };
+  }, [source.src]);
+
+  // 로컬 파일 object URL 정리
+  useEffect(() => {
+    const src = source.src;
+    return () => {
+      if (src.startsWith('blob:')) URL.revokeObjectURL(src);
+    };
+  }, [source.src]);
+
+  const seekTime = useCallback((t: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    const max = Number.isFinite(v.duration) ? v.duration : duration;
+    v.currentTime = Math.min(Math.max(0, t), Math.max(0, max - 0.001));
+    setTime(v.currentTime);
+  }, [duration]);
+
+  const seekFrame = useCallback((f: number) => {
+    videoRef.current?.pause();
+    seekTime(frameToTime(clampFrame(f, totalFrames), fps));
+  }, [seekTime, totalFrames, fps]);
+
+  const step = useCallback((frames: number) => seekFrame(frame + frames), [seekFrame, frame]);
+
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => flash('재생을 시작할 수 없습니다.'));
+    else v.pause();
+  }, [flash]);
+
+  const jumpSegment = useCallback((seg: Segment) => {
+    if (!ep) return;
+    const [fs] = segmentFrames(seg, fps, ep.fps);
+    seekFrame(fs);
+  }, [ep, fps, seekFrame]);
+
+  // 키보드 단축키
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); step(e.shiftKey ? -fps : -1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); step(e.shiftKey ? fps : 1); }
+      else if (e.key === ' ' || e.key === 'k') { e.preventDefault(); togglePlay(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step, fps, togglePlay]);
+
+  const loadFile = useCallback((file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('video/') && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) {
+      flash('영상 파일(.mp4 등)만 불러올 수 있습니다.');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setSource({ kind: 'local', key: `local:${file.name}:${file.size}`, title: file.name, src: url, ep: null });
+    setFps(30);
+    setTime(0);
+    setVideoError(null);
+    setEditingId(null);
+    flash(`불러옴: ${file.name}`);
+  }, [flash]);
+
+  const selectEpisode = useCallback((id: string) => {
+    const e = EPISODES.find((x) => x.id === id);
+    if (!e) return;
+    setSource(episodeSource(e));
+    setFps(e.fps);
+    setTime(0);
+    setDuration(e.duration);
+    setVideoError(null);
+    setEditingId(null);
+  }, []);
+
+  const captureThumb = (): string | null => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return null;
+    const w = 180;
+    const h = Math.round((v.videoHeight / v.videoWidth) * w);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(v, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch {
+      return null;
+    }
+  };
+
+  const submit = () => {
+    const body = text.trim();
+    if (!body) {
+      flash('수정요청 내용을 입력해 주세요.');
+      return;
+    }
+    const now = new Date().toISOString();
+    if (editingId) {
+      setRequests((list) => list.map((r) => (r.id === editingId ? { ...r, category, text: body, updatedAt: now } : r)));
+      setEditingId(null);
+      flash('수정요청을 고쳤습니다.');
+    } else {
+      videoRef.current?.pause();
+      const req: RevisionRequest = {
+        id: newId(), videoKey: source.key, videoTitle: source.title, fps,
+        time: +time.toFixed(4), frame, segmentId: segment?.id ?? null,
+        category, text: body, thumb: captureThumb(), createdAt: now, updatedAt: now,
+      };
+      setRequests((list) => [...list, req]);
+      flash(`${segment ? segment.id + ' · ' : ''}프레임 ${frame}에 저장했습니다.`);
+    }
+    setText('');
+  };
+
+  const startEdit = (r: RevisionRequest) => {
+    setEditingId(r.id);
+    setCategory(r.category);
+    setText(r.text);
+    goTo(r);
+  };
+
+  const remove = (r: RevisionRequest) => {
+    if (!window.confirm(`프레임 ${r.frame} 수정요청을 삭제할까요?`)) return;
+    setRequests((list) => list.filter((x) => x.id !== r.id));
+    if (editingId === r.id) { setEditingId(null); setText(''); }
+  };
+
+  const goTo = (r: RevisionRequest) => {
+    if (r.videoKey !== source.key) return;
+    setFps(r.fps);
+    videoRef.current?.pause();
+    seekTime(frameToTime(r.frame, r.fps));
+  };
+
+  const promptFor = (r: RevisionRequest) => buildPrompt(r, segments.find((s) => s.id === r.segmentId) ?? null, ep);
+
+  const copyPrompt = async (r: RevisionRequest) => {
+    flash((await copyText(promptFor(r))) ? 'AI 수정 프롬프트를 복사했습니다.' : '복사에 실패했습니다. 미리보기에서 직접 복사해 주세요.');
+  };
+
+  const copyAll = async () => {
+    if (visible.length === 0) return flash('복사할 수정요청이 없습니다.');
+    flash((await copyText(buildBatchPrompt(visible, segments, ep))) ? `${visible.length}건 일괄 프롬프트를 복사했습니다.` : '복사에 실패했습니다.');
+  };
+
+  const exportJson = () => {
+    if (visible.length === 0) return flash('내보낼 수정요청이 없습니다.');
+    const safe = source.key.replace(/[^\w.-]+/g, '_').slice(0, 60);
+    downloadJson(`reel-review_${safe}_${new Date().toISOString().slice(0, 10)}.json`, toExportFile(visible));
+  };
+
+  const importJson = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      if (file.size > 20 * 1024 * 1024) throw new Error('파일이 너무 큽니다(20MB 초과).');
+      const incoming = parseImport(JSON.parse(await file.text()));
+      setRequests((list) => mergeRequests(list, incoming));
+      const here = incoming.filter((r) => r.videoKey === source.key).length;
+      flash(`${incoming.length}건 불러옴${here !== incoming.length ? ` (현재 영상 ${here}건)` : ''}`);
+    } catch (e) {
+      flash(`불러오기 실패: ${(e as Error).message}`);
+    }
+  };
+
+  const segRange = segment && ep ? segmentFrames(segment, fps, ep.fps) : null;
+  const timelineMax = ep ? ep.duration : duration || 1;
+
+  return (
+    <div
+      className={`app${dragging ? ' dragging' : ''}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); loadFile(e.dataTransfer.files[0]); }}
+    >
+      <header className="topbar">
+        <h1>Reel Review Studio</h1>
+        <div className="source-pick">
+          <select
+            aria-label="에피소드 선택"
+            value={source.kind === 'episode' ? source.key : '__local'}
+            onChange={(e) => e.target.value !== '__local' && selectEpisode(e.target.value)}
+          >
+            {EPISODES.map((e) => <option key={e.id} value={e.id}>{e.id} · {e.title}</option>)}
+            {source.kind === 'local' && <option value="__local">로컬 · {source.title}</option>}
+          </select>
+          <button type="button" onClick={() => fileRef.current?.click()}>로컬 영상 열기</button>
+          <input ref={fileRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden onChange={(e) => { loadFile(e.target.files?.[0]); e.target.value = ''; }} />
+        </div>
+      </header>
+
+      <main className="layout">
+        <section className="stage" aria-label="플레이어">
+          <div className="video-wrap">
+            <video
+              key={source.src}
+              ref={videoRef}
+              src={source.src}
+              playsInline
+              preload="auto"
+              crossOrigin={source.kind === 'episode' ? 'anonymous' : undefined}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onError={() => setVideoError('영상을 재생할 수 없습니다. 브라우저가 지원하는 코덱(H.264 MP4 등)인지 확인해 주세요.')}
+              onClick={togglePlay}
+            />
+            {videoError && <div className="video-error">{videoError}</div>}
+            <div className="drop-hint">여기에 영상을 놓으면 바로 검수합니다</div>
+          </div>
+
+          <div className="readout" aria-live="polite">
+            <span className="seg-badge" data-empty={!segment}>{segment ? segment.id : '구간 없음'}</span>
+            <span><b>{formatTime(time)}</b></span>
+            <span>프레임 <b data-testid="frame">{frame}</b> / {totalFrames - 1}</span>
+            {segRange && <span className="muted">구간 {segRange[0]}~{segRange[1]}</span>}
+          </div>
+
+          <input
+            className="scrub"
+            type="range"
+            min={0}
+            max={totalFrames - 1}
+            step={1}
+            value={frame}
+            aria-label="프레임 탐색"
+            onChange={(e) => seekFrame(Number(e.target.value))}
+          />
+
+          <div className="controls">
+            <button type="button" onClick={() => step(-fps)} title="Shift+←">-1s</button>
+            <button type="button" onClick={() => step(-1)} title="←">-1f</button>
+            <button type="button" className="primary" onClick={togglePlay} title="Space">{playing ? '일시정지' : '재생'}</button>
+            <button type="button" onClick={() => step(1)} title="→">+1f</button>
+            <button type="button" onClick={() => step(fps)} title="Shift+→">+1s</button>
+            <div className="fps" role="group" aria-label="프레임 기준">
+              {[24, 30].map((f) => (
+                <button key={f} type="button" aria-pressed={fps === f} className={fps === f ? 'on' : ''} onClick={() => setFps(f)}>{f}fps</button>
+              ))}
+            </div>
+          </div>
+
+          {segment && <p className="scene"><b>{segment.id}</b> {segment.scene}{segment.note && <em> · 메모: {segment.note}</em>}</p>}
+        </section>
+
+        <section className="panel">
+          {segments.length > 0 && (
+            <div className="block">
+              <h2>구간 이동</h2>
+              <div className="timeline" aria-label="구간 타임라인">
+                {segments.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`tl-seg act${s.act ?? 0}${segment?.id === s.id ? ' cur' : ''}`}
+                    style={{ flexGrow: s.end - s.start }}
+                    onClick={() => jumpSegment(s)}
+                    title={`${s.id} ${formatTime(s.start)} · ${s.scene}`}
+                  >{s.id}</button>
+                ))}
+                <span className="tl-head" style={{ left: `${(time / timelineMax) * 100}%` }} />
+                {visible.map((r) => (
+                  <span key={r.id} className="tl-mark" style={{ left: `${(r.time / timelineMax) * 100}%` }} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="block">
+            <h2>{editingId ? '수정요청 고치기' : '현재 프레임 수정요청'}</h2>
+            <div className="chips" role="radiogroup" aria-label="수정 카테고리">
+              {CATEGORIES.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={category === c} className={category === c ? 'on' : ''} onClick={() => setCategory(c)}>{c}</button>
+              ))}
+            </div>
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={`예) ${segment?.id ?? 'p6'} 고양이가 깃털을 물고 뛸 때 뒷다리가 미끄러지듯 보임. 발이 러그에 닿게 수정`}
+              rows={4}
+              maxLength={5000}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }}
+            />
+            <div className="row">
+              <button type="button" className="primary" onClick={submit}>{editingId ? '고친 내용 저장' : `프레임 ${frame} 저장`}</button>
+              {editingId && <button type="button" onClick={() => { setEditingId(null); setText(''); }}>취소</button>}
+              <span className="muted small">Ctrl+Enter 저장 · ←/→ 1프레임 · Shift 1초</span>
+            </div>
+          </div>
+
+          <div className="block">
+            <div className="list-head">
+              <h2>수정 목록 <span className="count">{visible.length}</span></h2>
+              <div className="row wrap">
+                <button type="button" onClick={copyAll}>전체 프롬프트 복사</button>
+                <button type="button" onClick={exportJson}>JSON 내보내기</button>
+                <button type="button" onClick={() => importRef.current?.click()}>JSON 불러오기</button>
+                <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void importJson(e.target.files?.[0]); e.target.value = ''; }} />
+              </div>
+            </div>
+            {visible.length === 0 && <p className="muted empty">아직 수정요청이 없습니다. 프레임을 맞춘 뒤 내용을 적고 저장해 주세요.</p>}
+            <ul className="reqs">
+              {visible.map((r) => (
+                <li key={r.id} className={editingId === r.id ? 'editing' : ''}>
+                  <button type="button" className="thumb" onClick={() => goTo(r)} title="이 프레임으로 이동">
+                    {r.thumb ? <img src={r.thumb} alt={`프레임 ${r.frame}`} /> : <span>썸네일 없음</span>}
+                  </button>
+                  <div className="req-body">
+                    <div className="req-meta">
+                      {r.segmentId && <span className="seg-badge">{r.segmentId}</span>}
+                      <span className="cat">{r.category}</span>
+                      <span className="muted">{formatTime(r.time)} · f{r.frame}@{r.fps}</span>
+                    </div>
+                    <p className="req-text">{r.text}</p>
+                    <div className="row wrap">
+                      <button type="button" className="primary small" onClick={() => void copyPrompt(r)}>AI 수정 프롬프트 복사</button>
+                      <button type="button" className="small" onClick={() => setOpenPromptId(openPromptId === r.id ? null : r.id)}>{openPromptId === r.id ? '닫기' : '미리보기'}</button>
+                      <button type="button" className="small" onClick={() => startEdit(r)}>수정</button>
+                      <button type="button" className="small danger" onClick={() => remove(r)}>삭제</button>
+                    </div>
+                    {openPromptId === r.id && <pre className="prompt">{promptFor(r)}</pre>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </div>
+  );
+}

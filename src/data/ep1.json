@@ -1,0 +1,145 @@
+{
+  "id": "ep1",
+  "title": "콩이와 모찌 1화 · 깃털 장난 (v3)",
+  "src": "/videos/kongi_ep01_v3.mp4",
+  "sourceFile": "kongi_ep01_prank/final/kongi_mochi_ep01_prank_v3.mp4",
+  "sourceResolution": "1080x1920",
+  "webResolution": "540x960",
+  "fps": 24,
+  "duration": 55.3,
+  "totalFrames": 1325,
+  "crossfade": 0.08,
+  "style": "Pixar-style 3D, 고정 원거리 카메라, 대사 없음, FreeVideo H3 --continue-from 체이닝 (704x1248 → 1080x1920)",
+  "segments": [
+    {
+      "id": "p1",
+      "act": 1,
+      "start": 0,
+      "end": 5.095,
+      "frameStart": 0,
+      "frameEnd": 121,
+      "scene": "아이가 잠든 고양이(모찌)에게 살금살금 다가감",
+      "note": ""
+    },
+    {
+      "id": "p2",
+      "act": 1,
+      "start": 5.095,
+      "end": 9.265,
+      "frameStart": 122,
+      "frameEnd": 221,
+      "scene": "깃털로 고양이 코를 간질이고 웃음을 참음, 고양이 재채기 후 눈을 뜸",
+      "note": ""
+    },
+    {
+      "id": "p3",
+      "act": 1,
+      "start": 9.265,
+      "end": 13.435,
+      "frameStart": 222,
+      "frameEnd": 321,
+      "scene": "깨어난 고양이가 깃털을 앞발로 툭툭 침, 아이는 눈을 감고 웃음",
+      "note": ""
+    },
+    {
+      "id": "p4",
+      "act": 1,
+      "start": 13.435,
+      "end": 17.605,
+      "frameStart": 322,
+      "frameEnd": 422,
+      "scene": "고양이가 아이에게 폴짝 뛰어들고 아이는 러그 위로 넘어진 뒤 배 위에 고양이",
+      "note": ""
+    },
+    {
+      "id": "p5",
+      "act": 2,
+      "start": 17.605,
+      "end": 21.775,
+      "frameStart": 423,
+      "frameEnd": 522,
+      "scene": "고양이가 배에서 내려오고 아이가 일어나 다시 깃털을 흔듦",
+      "note": ""
+    },
+    {
+      "id": "p6",
+      "act": 2,
+      "start": 21.775,
+      "end": 25.945,
+      "frameStart": 523,
+      "frameEnd": 622,
+      "scene": "고양이가 몸을 낮췄다 덮쳐 깃털을 물고 러그 위로 달아남",
+      "note": ""
+    },
+    {
+      "id": "p7",
+      "act": 2,
+      "start": 25.945,
+      "end": 30.115,
+      "frameStart": 623,
+      "frameEnd": 722,
+      "scene": "아이가 기어서 쫓아가고 고양이는 소파 모서리 뒤에 숨음(꼬리만 보임)",
+      "note": ""
+    },
+    {
+      "id": "p8",
+      "act": 2,
+      "start": 30.115,
+      "end": 34.285,
+      "frameStart": 723,
+      "frameEnd": 822,
+      "scene": "아이가 살금살금 다가가 엿보자 고양이가 튀어나와 놀람 → 웃음",
+      "note": ""
+    },
+    {
+      "id": "p9",
+      "act": 2,
+      "start": 34.285,
+      "end": 38.455,
+      "frameStart": 823,
+      "frameEnd": 922,
+      "scene": "러그 가운데에서 함께 뒹굴며 고양이가 아이 손을 톡톡 침",
+      "note": ""
+    },
+    {
+      "id": "p10",
+      "act": 3,
+      "start": 38.455,
+      "end": 42.625,
+      "frameStart": 923,
+      "frameEnd": 1022,
+      "scene": "깃털 양 끝을 잡고 줄다리기",
+      "note": ""
+    },
+    {
+      "id": "p11",
+      "act": 3,
+      "start": 42.625,
+      "end": 46.795,
+      "frameStart": 1023,
+      "frameEnd": 1122,
+      "scene": "깃털이 빠지며 둘 다 뒤로 넘어짐, 고양이가 자기 방울을 툭툭 침",
+      "note": ""
+    },
+    {
+      "id": "p12",
+      "act": 3,
+      "start": 46.795,
+      "end": 50.965,
+      "frameStart": 1123,
+      "frameEnd": 1222,
+      "scene": "지친 아이가 소파 앞에 기대 앉고 고양이가 옆에 웅크려 하품",
+      "note": ""
+    },
+    {
+      "id": "p13",
+      "act": 3,
+      "start": 50.965,
+      "end": 55.208,
+      "frameStart": 1223,
+      "frameEnd": 1324,
+      "scene": "햇살 속에서 서로 기대고 아이의 장난스러운 미소, 고양이 느린 눈 깜빡임으로 마무리",
+      "note": ""
+    }
+  ]
+}
