@@ -4,6 +4,7 @@ import ep1v4 from '../data/ep1_v4.json';
 import ep1v5 from '../data/ep1_v5.json';
 import ep1V6Data from '../data/ep1_v6.json';
 import ep1V7Data from '../data/ep1_v7.json';
+import ep1V8Data from '../data/ep1_v8.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
@@ -124,6 +125,24 @@ describe('ep1 v7 segments', () => {
     for (let i = 1; i < ep1V7Data.segments.length; i++) expect(ep1V7Data.segments[i].frameStart).toBe(ep1V7Data.segments[i - 1].frameEnd + 1);
     // 프레임 범위와 초 단위 경계가 24fps 기준으로 어긋나지 않는다
     for (const s of ep1V7Data.segments) expect(Math.abs(s.frameStart - Math.round(s.start * 24))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('ep1 v8 segments', () => {
+  it('uses v8 video metadata with trimmed p13 and contiguous frame ranges', () => {
+    expect(ep1V8Data.id).toBe('ep1-v8');
+    expect(ep1V8Data.src).toBe('/videos/kongi_ep01_v8.mp4');
+    expect(ep1V8Data.duration).toBe(52.25);
+    expect(ep1V8Data.totalFrames).toBe(1254);
+    expect(ep1V8Data.segments).toHaveLength(13);
+    for (const segment of ep1V8Data.segments) expect(segment.scene).toMatch(/[가-힣]/);
+    expect(ep1V8Data.segments[0].frameStart).toBe(0);
+    expect(ep1V8Data.segments.at(-1)!.frameEnd).toBe(ep1V8Data.totalFrames - 1);
+    for (let i = 1; i < ep1V8Data.segments.length; i++) expect(ep1V8Data.segments[i].frameStart).toBe(ep1V8Data.segments[i - 1].frameEnd + 1);
+    for (const s of ep1V8Data.segments) expect(Math.abs(s.frameStart - Math.round(s.start * 24))).toBeLessThanOrEqual(1);
+    // p1~p12는 v7과 동일, p13만 f1253에서 끝난다(f1261 이후 일그러짐 구간 제거)
+    expect(ep1V8Data.segments.slice(0, 12).map((s) => [s.frameStart, s.frameEnd])).toEqual(ep1V7Data.segments.slice(0, 12).map((s) => [s.frameStart, s.frameEnd]));
+    expect(ep1V8Data.segments[12].frameEnd).toBeLessThan(1261);
   });
 });
 
