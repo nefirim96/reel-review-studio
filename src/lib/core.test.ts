@@ -6,6 +6,7 @@ import ep1V6Data from '../data/ep1_v6.json';
 import ep1V7Data from '../data/ep1_v7.json';
 import ep1V8Data from '../data/ep1_v8.json';
 import ep1V9Data from '../data/ep1_v9.json';
+import ep1V10Data from '../data/ep1_v10.json';
 import {
   buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, sanitizeRequests, segmentFrames, timeToFrame, toExportFile, validateNumbers,
@@ -144,6 +145,23 @@ describe('ep1 v8 segments', () => {
     // p1~p12는 v7과 동일, p13만 f1253에서 끝난다(f1261 이후 일그러짐 구간 제거)
     expect(ep1V8Data.segments.slice(0, 12).map((s) => [s.frameStart, s.frameEnd])).toEqual(ep1V7Data.segments.slice(0, 12).map((s) => [s.frameStart, s.frameEnd]));
     expect(ep1V8Data.segments[12].frameEnd).toBeLessThan(1261);
+  });
+});
+
+describe('ep1 v10 segments', () => {
+  it('registers v10 as a valid default episode with the corrected scenes', () => {
+    expect(ep1V10Data.id).toBe('ep1-v10');
+    expect(ep1V10Data.src).toBe('/videos/kongi_ep01_v10.mp4');
+    expect(ep1V10Data.duration).toBeCloseTo(52.4167, 3);
+    expect(ep1V10Data.totalFrames).toBe(1258);
+    expect(ep1V10Data.segments).toHaveLength(13);
+    expect(ep1V10Data.segments[4].id).toBe('p5');
+    // 0.25초 디졸브 제거 후 p4 실길이 기준 p5가 f387에서 시작한다.
+    expect(ep1V10Data.segments[4].frameStart).toBe(387);
+    expect(ep1V10Data.segments[9].scene).toMatch(/움직이지/);
+    expect(ep1V10Data.segments[9].scene).toContain('금방울 고정');
+    expect(ep1V10Data.segments.at(-1)!.frameEnd).toBe(ep1V10Data.totalFrames - 1);
+    for (let i = 1; i < ep1V10Data.segments.length; i++) expect(ep1V10Data.segments[i].frameStart).toBe(ep1V10Data.segments[i - 1].frameEnd + 1);
   });
 });
 
