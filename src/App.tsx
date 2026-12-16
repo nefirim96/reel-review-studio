@@ -3,6 +3,7 @@ import ep1Data from './data/ep1.json';
 import ep1V4Data from './data/ep1_v4.json';
 import ep1V5Data from './data/ep1_v5.json';
 import ep1V6Data from './data/ep1_v6.json';
+import ep1V7Data from './data/ep1_v7.json';
 import {
   CATEGORIES, buildBatchPrompt, buildPrompt, clampFrame, findSegment, formatTime, frameToTime,
   mergeRequests, parseImport, segmentFrames, timeToFrame, toExportFile,
@@ -11,7 +12,7 @@ import {
 import { copyText, downloadJson, loadRequests, newId, saveRequests } from './lib/storage';
 
 // 첫 번째 항목이 기본 선택. v4·v3는 비교용으로 유지(id ep1은 저장된 수정요청 호환을 위해 그대로 둔다).
-const EPISODES: Episode[] = [ep1V6Data as Episode, ep1V5Data as Episode, ep1V4Data as Episode, ep1Data as Episode];
+const EPISODES: Episode[] = [ep1V7Data as Episode, ep1V6Data as Episode, ep1V5Data as Episode, ep1V4Data as Episode, ep1Data as Episode];
 const PLAYBACK_RATES = [0.5, 1, 1.5] as const;
 
 type Source =
