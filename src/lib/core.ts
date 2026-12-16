@@ -78,15 +78,19 @@ type EpMeta = Pick<Episode, 'title' | 'style' | 'fps'>;
 const COMMON_RULE = '요청 구간만 보정(앞뒤 연속성·캐릭터 외형·배경·화면비 9:16 유지), 같은 구간 요청은 한 번에 처리';
 const OUTPUT_RULE = '수정 구간별 영문/네거티브 프롬프트, 변경 이유 1줄, 경계 프레임 점검 결과';
 
-function segLabel(seg: Segment, fps: number, nativeFps: number): string {
-  const [fs, fe] = segmentFrames(seg, fps, nativeFps);
-  return `${formatTime(seg.start)}~${formatTime(seg.end)} (f${fs}~${fe})`;
+/** 구간 헤더 라벨. 요청 fps가 하나면 프레임 범위에 @fps를 붙이고, 섞여 있으면 프레임 범위 없이 시간만 표기한다. */
+function segLabel(seg: Segment, fpsList: number[], nativeFps: number): string {
+  const time = `${formatTime(seg.start)}~${formatTime(seg.end)}`;
+  const uniq = [...new Set(fpsList)];
+  if (uniq.length !== 1) return `${time} (혼합 fps)`;
+  const [fs, fe] = segmentFrames(seg, uniq[0], nativeFps);
+  return `${time} (f${fs}~${fe} @${uniq[0]}fps)`;
 }
 
 /** 요청 한 줄: `- 00:01.294 (f31) [동작] 내용`. 여러 줄 본문은 들여쓰기로 이어 붙인다. */
 function requestLine(r: RevisionRequest): string {
   const body = r.text.trim().replace(/\r?\n/g, '\n  ');
-  return `- ${formatTime(r.time)} (f${r.frame}) [${r.category}] ${body}`;
+  return `- ${formatTime(r.time)} (f${r.frame} @${r.fps}fps) [${r.category}] ${body}`;
 }
 
 export function buildPrompt(req: RevisionRequest, seg: Segment | null, ep: EpMeta | null): string {
@@ -96,7 +100,7 @@ export function buildPrompt(req: RevisionRequest, seg: Segment | null, ep: EpMet
   lines.push('');
   if (seg) {
     const nativeFps = ep?.fps ?? req.fps;
-    lines.push(`### [${seg.id}] ${segLabel(seg, req.fps, nativeFps)} · 원래 장면: ${seg.scene}`);
+    lines.push(`### [${seg.id}] ${segLabel(seg, [req.fps], nativeFps)} · 원래 장면: ${seg.scene}`);
     if (seg.note) lines.push(`- 기존 검수 메모: ${seg.note}`);
   } else {
     lines.push('### [구간 미지정] 전체 영상 기준');
@@ -112,7 +116,7 @@ export function buildBatchPrompt(reqs: RevisionRequest[], segments: Segment[], e
   // 같은 시점·카테고리·내용의 중복 요청은 한 번만 남긴다.
   const seen = new Set<string>();
   const uniq = reqs.filter((r) => {
-    const key = `${r.segmentId ?? ''}|${r.frame}|${r.category}|${r.text.trim()}`;
+    const key = `${r.segmentId ?? ''}|${r.fps}|${Math.round(r.time * 1000)}|${r.frame}|${r.category}|${r.text.trim()}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -136,7 +140,7 @@ export function buildBatchPrompt(reqs: RevisionRequest[], segments: Segment[], e
     lines.push('');
     const seg = key ? segments.find((s) => s.id === key)! : null;
     if (seg) {
-      lines.push(`### [${seg.id}] ${segLabel(seg, list[0].fps, ep?.fps ?? list[0].fps)} · 원래 장면: ${seg.scene}`);
+      lines.push(`### [${seg.id}] ${segLabel(seg, list.map((r) => r.fps), ep?.fps ?? list[0].fps)} · 원래 장면: ${seg.scene}`);
       if (seg.note) lines.push(`- 기존 검수 메모: ${seg.note}`);
     } else {
       lines.push('### [구간 미지정] 전체 영상 기준');

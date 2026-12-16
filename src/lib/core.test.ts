@@ -57,8 +57,8 @@ describe('프롬프트', () => {
   it('구간·시간·프레임·요청 문안을 포함한다', () => {
     const p = buildPrompt(req(), ep1.segments[5], ep1);
     expect(p).toContain('### [p6]');
-    expect(p).toContain('00:23.475 (f563) [동작]');
-    expect(p).toContain('(f523~622)');
+    expect(p).toContain('00:23.475 (f563 @24fps) [동작]');
+    expect(p).toContain('(f523~622 @24fps)');
     expect(p).toContain('미끄러지듯');
   });
   it('일괄 프롬프트는 시간순으로 정렬한다', () => {
@@ -87,11 +87,11 @@ describe('프롬프트', () => {
       expect(i1).toBeGreaterThan(-1);
       expect(i1).toBeLessThan(i6);
       expect(i6).toBeLessThan(iN);
-      expect(p).toContain('### [p1] 00:00.000~00:05.095 (f0~121)');
-      expect(p.indexOf('- 00:01.294 (f31) [구도] 구도 수정')).toBeLessThan(p.indexOf('- 00:04.000 (f96) [동작] 표정 수정'));
-      expect(p.indexOf('(f31)')).toBeLessThan(i6);
-      expect(p.indexOf('(f563)')).toBeGreaterThan(i6);
-      expect(p.indexOf('(f1440)')).toBeGreaterThan(iN);
+      expect(p).toContain('### [p1] 00:00.000~00:05.095 (f0~121 @24fps)');
+      expect(p.indexOf('- 00:01.294 (f31 @24fps) [구도] 구도 수정')).toBeLessThan(p.indexOf('- 00:04.000 (f96 @24fps) [동작] 표정 수정'));
+      expect(p.indexOf('(f31 ')).toBeLessThan(i6);
+      expect(p.indexOf('(f563 ')).toBeGreaterThan(i6);
+      expect(p.indexOf('(f1440 ')).toBeGreaterThan(iN);
     });
     it('입력 순서와 무관하게 정렬한다', () => {
       expect(buildBatchPrompt([...five].reverse(), ep1.segments, ep1)).toBe(p);
@@ -100,8 +100,25 @@ describe('프롬프트', () => {
       const dup = buildBatchPrompt([...five, req({ id: 'dup', time: 23.475, frame: 563, segmentId: 'p6', text: '다리 미끄러짐 ' })], ep1.segments, ep1);
       expect(dup).toBe(p);
     });
-    it('빈 목록은 빈 문자열', () => {
-      expect(buildBatchPrompt([], ep1.segments, ep1)).toBe('');
+    it('fps가 다른 요청은 중복으로 보지 않고 @fps로 구별한다', () => {
+      const a = req({ id: 'x24', fps: 24, time: 2, frame: 48, segmentId: 'p1', text: '동일 문안' });
+      const b = req({ id: 'x30', fps: 30, time: 2.5, frame: 75, segmentId: 'p1', text: '동일 문안' });
+      const c = req({ id: 'y30', fps: 30, time: 2, frame: 48, segmentId: 'p1', text: '동일 문안' }); // 프레임 번호·문안 동일, 시점 다름
+      const out = buildBatchPrompt([a, b, c], ep1.segments, ep1);
+      expect(out).toContain('총 3건');
+      expect(out).toContain('(f48 @24fps)');
+      expect(out).toContain('(f75 @30fps)');
+      expect(out).toContain('(f48 @30fps)');
+      expect(out).toContain('00:00.000~00:05.095 (혼합 fps)');
+      expect(out).not.toMatch(/### \[p1\][^\n]*f0~121/);
+    });
+    it('같은 fps·시점·프레임·문안은 여전히 중복 제거, 단일 fps 헤더는 @fps 표기', () => {
+      const a = req({ id: 'a', fps: 30, time: 2, frame: 60, segmentId: 'p1' });
+      const out = buildBatchPrompt([a, { ...a, id: 'b' }], ep1.segments, ep1);
+      expect(out).toContain('총 1건');
+      expect(out).toContain('(f0~152 @30fps)');
+    });
+    it('빈 목록은 빈 문자열', () => {      expect(buildBatchPrompt([], ep1.segments, ep1)).toBe('');
     });
   });
 });
