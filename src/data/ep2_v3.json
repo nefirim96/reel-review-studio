@@ -1,0 +1,125 @@
+{
+  "id": "ep2-v3",
+  "title": "콩이와 모찌 2화 · 택배 상자 쟁탈전 (v3)",
+  "src": "/videos/kongi_ep02_v3.mp4",
+  "sourceFile": "kongi_ep02_box/final_ind/kongi_mochi_ep02_box_v3.mp4",
+  "sourceResolution": "1080x1920",
+  "webResolution": "540x960",
+  "fps": 24,
+  "duration": 55.425,
+  "totalFrames": 1330,
+  "crossfade": 0.15,
+  "style": "Pixar-style 3D, 컷별 독립 FLUX.2 Klein 9B 키프레임(mochi_kong_ref ReferenceLatent) + FreeVideo H3 i2va, 대사·자막 없음, 환경음, 상자 고정 조건",
+  "segments": [
+    {
+      "id": "p1",
+      "act": 1,
+      "start": 0,
+      "end": 5.025,
+      "frameStart": 0,
+      "frameEnd": 120,
+      "scene": "상자 안에 모찌가 앉아 고개를 들고 둘러봄, 꼬리는 상자 안",
+      "note": ""
+    },
+    {
+      "id": "p2",
+      "act": 1,
+      "start": 5.025,
+      "end": 10.05,
+      "frameStart": 121,
+      "frameEnd": 240,
+      "scene": "콩이가 러그를 기어 상자로 다가가고 모찌는 상자 안",
+      "note": ""
+    },
+    {
+      "id": "p3",
+      "act": 1,
+      "start": 10.05,
+      "end": 15.075,
+      "frameStart": 241,
+      "frameEnd": 361,
+      "scene": "콩이가 상자 옆에서 들여다보고 모찌와 눈을 맞춤",
+      "note": ""
+    },
+    {
+      "id": "p4",
+      "act": 1,
+      "start": 15.075,
+      "end": 20.1,
+      "frameStart": 362,
+      "frameEnd": 481,
+      "scene": "콩이가 발을 들어 상자에 들어가려 하고 모찌는 안쪽으로 물러남",
+      "note": ""
+    },
+    {
+      "id": "p5",
+      "act": 2,
+      "start": 20.1,
+      "end": 25.125,
+      "frameStart": 482,
+      "frameEnd": 602,
+      "scene": "좁은 상자 안에 콩이와 모찌가 함께 끼어 앉음",
+      "note": ""
+    },
+    {
+      "id": "p6",
+      "act": 2,
+      "start": 25.125,
+      "end": 30.15,
+      "frameStart": 603,
+      "frameEnd": 723,
+      "scene": "콩이가 상자 밖으로 굴러 나가고 모찌는 상자 안",
+      "note": ""
+    },
+    {
+      "id": "p7",
+      "act": 2,
+      "start": 30.15,
+      "end": 35.175,
+      "frameStart": 724,
+      "frameEnd": 843,
+      "scene": "콩이가 러그에 누워 웃고 모찌는 옆에서 뒹굶",
+      "note": ""
+    },
+    {
+      "id": "p8",
+      "act": 2,
+      "start": 35.175,
+      "end": 40.2,
+      "frameStart": 844,
+      "frameEnd": 964,
+      "scene": "모찌가 상자에서 뛰어나와 콩이에게 다가감",
+      "note": ""
+    },
+    {
+      "id": "p9",
+      "act": 3,
+      "start": 40.2,
+      "end": 45.225,
+      "frameStart": 965,
+      "frameEnd": 1084,
+      "scene": "모찌가 콩이 배에 머리를 비비고 콩이가 안아 줌",
+      "note": ""
+    },
+    {
+      "id": "p10",
+      "act": 3,
+      "start": 45.225,
+      "end": 50.25,
+      "frameStart": 1085,
+      "frameEnd": 1205,
+      "scene": "둘이 나란히 상자에서 얼굴만 내밂",
+      "note": ""
+    },
+    {
+      "id": "p11",
+      "act": 3,
+      "start": 50.25,
+      "end": 55.417,
+      "frameStart": 1206,
+      "frameEnd": 1329,
+      "scene": "햇살 속 상자 안에서 둘이 꼭 붙어 낮잠",
+      "note": ""
+    }
+  ]
+}
