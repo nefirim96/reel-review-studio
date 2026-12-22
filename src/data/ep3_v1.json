@@ -1,0 +1,135 @@
+{
+    "id":  "ep3-v1",
+    "title":  "콩이와 모찌 3화 · 창가 빗방울 (v1)",
+    "src":  "/videos/kongi_ep03_v1.mp4",
+    "sourceFile":  "kongi_ep03_rain/final/kongi_mochi_ep03_rain_v1.mp4",
+    "sourceResolution":  "1080x1920",
+    "webResolution":  "540x960",
+    "fps":  24,
+    "duration":  51.925,
+    "totalFrames":  1246,
+    "crossfade":  0,
+    "style":  "Pixar-style 3D, FreeVideo H3 --continue-from + --continue-anchor(mochi_kong_ref) 체이닝, 대사 없음, 한글 자막, 빗소리 환경음, 12구간",
+    "segments":  [
+                     {
+                         "id":  "p1",
+                         "act":  1,
+                         "start":  0,
+                         "end":  5.175,
+                         "frameStart":  0,
+                         "frameEnd":  123,
+                         "scene":  "모찌 혼자 창가 쿠션에서 유리 밖 빗방울을 눈으로 따라감",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p2",
+                         "act":  1,
+                         "start":  5.175,
+                         "end":  9.425,
+                         "frameStart":  124,
+                         "frameEnd":  225,
+                         "scene":  "모찌가 앞발로 유리를 톡, 콩이가 러그 너머에서 걸어옴",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p3",
+                         "act":  1,
+                         "start":  9.425,
+                         "end":  13.675,
+                         "frameStart":  226,
+                         "frameEnd":  327,
+                         "scene":  "콩이가 창가로 다가와 모찌 옆에 섬",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p4",
+                         "act":  1,
+                         "start":  13.675,
+                         "end":  17.925,
+                         "frameStart":  328,
+                         "frameEnd":  429,
+                         "scene":  "콩이가 창가 쿠션에 올라 모찌와 나란히 앉음",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p5",
+                         "act":  2,
+                         "start":  17.925,
+                         "end":  22.175,
+                         "frameStart":  430,
+                         "frameEnd":  531,
+                         "scene":  "콩이가 손바닥을 유리에 대고 모찌도 앞발을 댐",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p6",
+                         "act":  2,
+                         "start":  22.175,
+                         "end":  26.425,
+                         "frameStart":  532,
+                         "frameEnd":  633,
+                         "scene":  "빗방울을 따라 손과 앞발을 함께 내림",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p7",
+                         "act":  2,
+                         "start":  26.425,
+                         "end":  30.675,
+                         "frameStart":  634,
+                         "frameEnd":  735,
+                         "scene":  "콩이가 입김을 불어 유리가 뿌옇게 됨",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p8",
+                         "act":  2,
+                         "start":  30.675,
+                         "end":  34.925,
+                         "frameStart":  736,
+                         "frameEnd":  837,
+                         "scene":  "콩이가 김 서린 유리에 손가락으로 하트를 그림",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p9",
+                         "act":  2,
+                         "start":  34.925,
+                         "end":  39.175,
+                         "frameStart":  838,
+                         "frameEnd":  939,
+                         "scene":  "모찌가 하트에 코를 대며 코도장",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p10",
+                         "act":  3,
+                         "start":  39.175,
+                         "end":  43.425,
+                         "frameStart":  940,
+                         "frameEnd":  1041,
+                         "scene":  "둘이 나란히 붙어 앉아 빗소리 감상",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p11",
+                         "act":  3,
+                         "start":  43.425,
+                         "end":  47.675,
+                         "frameStart":  1042,
+                         "frameEnd":  1143,
+                         "scene":  "콩이가 쿠션에 기대 스르르 잠들고 모찌가 품에 안김",
+                         "note":  ""
+                     },
+                     {
+                         "id":  "p12",
+                         "act":  3,
+                         "start":  47.675,
+                         "end":  51.917,
+                         "frameStart":  1144,
+                         "frameEnd":  1245,
+                         "scene":  "비가 잦아들고 햇빛이 들며 둘이 함께 낮잠",
+                         "note":  ""
+                     }
+                 ]
+}
